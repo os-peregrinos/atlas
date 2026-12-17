@@ -23,6 +23,16 @@ async function montar() {
     evento('e3','Cena futura',10,'Ana Alfa')]);
   await pasta('NPCs', [dossie('n1','Velha Vendedora',[historico(1,8,'Vende pães'),historico(2,8,'Futuro')]), dossie('n2','Rei Secreto',[historico(1,9,'Segredo')])]);
   await pasta('Itens', [dossie('i1','Espada',[historico(1,8,'A espada aparece')])]);
+  const rotas = join(raiz, 'campanha/cartografia/rotas');
+  await mkdir(rotas, {recursive:true});
+  const momento = hora => ({dia:1, mes:'Mês', ano:1, hora});
+  const trecho = (id, personagens, de, para, h0, h1) => ({id, personagens, de, para, inicio:{momento:momento(h0)}, fim:{momento:momento(h1)},
+    caminho:[[0,0],[0.001,0]], distancia:{valor:300, unidade:'pes', qualidade:'estimativa_de_mesa'}, ritmo:'normal', modo:'a_pe', tipo_via:'estrada', terreno:'x', fonte:'x'});
+  await writeFile(join(rotas, 'ep01.json'), JSON.stringify({
+    pontos:{p1:{nome:'Ponto um', local_id:'n1', ponto:[0,0], qualidade:'estimativa_de_mesa', base:'b'}, p2:{nome:'Ponto secreto', local_id:'zz', ponto:[1,1], qualidade:'estimativa_de_mesa', base:'b'}},
+    trechos:[trecho('t1', ['pj_a'], 'p1', null, '08:00', '08:10'), trecho('t2', ['pj_b'], 'p2', null, '09:00', '09:10')],
+    cartografia:{areas:[], arvores:[]}}));
+  await writeFile(join(rotas, 'ep01-eventos.json'), JSON.stringify({eventos:[{ordem:1, titulo:'Cena um', dia:1, hora:8, minuto:0, envolvidos:'Ana Alfa', local:'x', resumo:'r'}]}));
   for (const nome of ['Documentos','Locais','Criaturas','Sociedades','Divindades','Missões','Magias','Combates']) await pasta(nome, []);
   return raiz;
 }
@@ -42,4 +52,16 @@ test('o jogador não recebe a visão geral, o estado nem entradas de episódios 
   const velha = ana.registros.find(x=>x.nome==='Velha Vendedora');
   assert.deepEqual(velha.historico.map(h=>h.descricao), ['Vende pães']);
   assert.ok(r.mestre.every(x=>x.historico.every(h=>h.episodio<=1)));
+});
+
+test('o mapa de cada personagem só tem os trechos, pontos e eventos dele',async()=>{
+  const r = await projetarRegistros(await montar(), {ateEpisodio:1});
+  const ana = r.personagens.find(p=>p.id==='pj_a'), beto = r.personagens.find(p=>p.id==='pj_b');
+  assert.deepEqual(ana.mapa.trechos.map(t=>t.id), ['1:t1']);
+  assert.deepEqual(ana.mapa.pontos.map(p=>p.nome), ['Ponto um']);
+  assert.deepEqual(ana.mapa.eventos.map(e=>e.titulo), ['Cena um']);
+  assert.deepEqual(beto.mapa.trechos.map(t=>t.id), ['1:t2']);
+  assert.equal(beto.mapa.eventos.length, 0);
+  assert.equal(r.mapa.trechos.length, 2);
+  assert.equal(ana.mapa.unidade, 'pes_e_milhas');
 });

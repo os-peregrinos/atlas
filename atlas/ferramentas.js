@@ -68,7 +68,7 @@ export function ferramentas(raiz, mapa, mundo, preferencias, salvar, sinal) {
     salvar();
     listar();
   };
-  unidade.value = preferencias.unidade ?? mundo.unidade;
+  unidade.value = ['mi','ft'].includes(preferencias.unidade) ? preferencias.unidade : mundo.unidade;
   function graduar() {
     const largura = Math.min(120,mapa.getCanvas().clientWidth/3);
     if (!largura) return;

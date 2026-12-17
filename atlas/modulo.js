@@ -4,6 +4,7 @@ import { consultar, sincronizar } from './persistencia.js';
 import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
 import { consultarRegistros, sincronizarRegistros, montarRegistros } from './registros.js';
+import { montarCampanha } from './campanha-mapa.js';
 
 class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
@@ -19,81 +20,130 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   _replaceHTML(secao, conteudo) {
     this.liberar?.();
     conteudo.replaceChildren(secao);
-    if (!game.user.isGM) {
-      secao.className = 'peregrinos-atlas jogador';
-      const cabecalho = document.createElement('header');
-      cabecalho.innerHTML = '<strong>REGISTROS</strong>';
-      secao.append(cabecalho);
-      const liberarRegistros = montarRegistros(secao, consultarRegistros());
-      this.liberar = liberarRegistros;
-      return;
-    }
-    const {atlas,revisao:inicial} = consultar();
+    const gm = game.user.isGM;
+    let atlas = null, inicial = 0;
+    if (gm) ({atlas,revisao:inicial} = consultar());
     const liberarMapa = montarAtlas(secao, atlas);
-    const arquivo = document.createElement('input');
-    arquivo.type = 'file';
-    arquivo.accept = '.json';
-    const importar = document.createElement('button');
-    importar.type = 'button';
-    importar.textContent = 'Importar';
-    importar.title = 'Importar cartografia da campanha';
-    importar.onclick = () => arquivo.click();
-    arquivo.onchange = async () => {
-      try {
-        if (!arquivo.files.length) return;
-        const {revisao} = consultar();
-        const dados = JSON.parse(await arquivo.files[0].text());
-        if (!confirm('Aplicar '+dados.locais.length+' locais de '+dados.campanha+' sobre a revisão '+revisao+'?')) return;
-        const salvo = await sincronizar(dados,revisao);
-        ui.notifications.info('Atlas sincronizado. Revisão '+salvo.revisao);
-      } catch (erro) {
-        ui.notifications.error(erro.message);
-      } finally { arquivo.value = ''; }
+    const cabecalho = secao.querySelector('header');
+    const liberacoes = [liberarMapa];
+    const estado = secao.querySelector('.estado');
+
+    // Visões: o mestre vê a sua e a de cada personagem; o jogador, só as dos seus personagens.
+    const ordenar = lista => lista.sort((a,b)=>a.tipo==='mestre' ? -1 : b.tipo==='mestre' ? 1 : a.nome.localeCompare(b.nome,'pt'));
+    let visoes = ordenar(consultarRegistros());
+    let atual = visoes[0] ?? null;
+    const seletor = document.createElement('select');
+    seletor.title = 'Quem está consultando o Atlas';
+    seletor.className = 'visao';
+    cabecalho.append(seletor);
+    const preencher = () => {
+      seletor.replaceChildren(...visoes.map(v=>new Option(v.tipo==='mestre' ? 'Mestre (tudo)' : v.nome, v.diario)));
+      if (atual) seletor.value = atual.diario;
+      seletor.hidden = visoes.length<2;
     };
-    secao.querySelector('header').append(importar);
+    preencher();
+
+    let campanha = null, painel = null;
     const botaoRegistros = document.createElement('button');
     botaoRegistros.type = 'button';
     botaoRegistros.textContent = 'Registros';
     botaoRegistros.title = 'NPCs, itens, documentos e dossiês';
-    let liberarRegistros = null;
+    const abrirPainel = () => {
+      if (painel) return;
+      painel = montarRegistros(secao.querySelector('.quadro'), atual);
+      painel.aoFechar = fecharPainel;
+      botaoRegistros.setAttribute('aria-expanded','true');
+    };
+    function fecharPainel() {
+      painel?.liberar();
+      painel = null;
+      botaoRegistros.setAttribute('aria-expanded','false');
+    }
     botaoRegistros.setAttribute('aria-expanded','false');
-    botaoRegistros.onclick = () => {
-      if (liberarRegistros) { liberarRegistros(); liberarRegistros = null; }
-      else liberarRegistros = montarRegistros(secao.querySelector('.quadro') ?? secao, consultarRegistros());
-      botaoRegistros.setAttribute('aria-expanded', String(!!liberarRegistros));
+    botaoRegistros.onclick = () => painel ? fecharPainel() : abrirPainel();
+    cabecalho.append(botaoRegistros);
+    liberacoes.push(fecharPainel);
+    const aplicar = (voar=true) => {
+      campanha?.definir(atual,voar);
+      if (painel) { fecharPainel(); abrirPainel(); }
     };
-    secao.querySelector('header').append(botaoRegistros);
-    const liberarCalendario = acompanharCalendario(secao,obterMundo(atlas?.mundo).calendario);
-    const estado = secao.querySelector('.estado');
-    let ultima = inicial;
-    estado.textContent = inicial ? 'Diário · revisão '+inicial : 'Aguardando cartografia';
-    const atualizar = ()=>{
-      try {
-        const atual = consultar();
-        if (!atual.atlas || atual.revisao<ultima) throw Error('Diário ausente ou revisão anterior.');
-        secao.dispatchEvent(new CustomEvent('atlas:atualizar',{detail:atual.atlas}));
-        if (estado.textContent.startsWith('Sincronizado')) {
-          ultima = atual.revisao;
-          estado.textContent += ' · revisão '+ultima;
-        }
-      } catch (erro) { estado.textContent = 'Última cópia mantida · '+erro.message; }
+    seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; aplicar(); };
+    const aoMapa = evento => {
+      campanha = montarCampanha(secao, evento.detail, {raio:obterMundo(atlas?.mundo).raio,
+        aoAbrir:(id,nome)=>{ abrirPainel(); painel.abrir(id,nome); }});
+      liberacoes.push(()=>campanha?.liberar());
+      campanha.definir(atual);
     };
-    const diarioAlterado = diario=>{
-      if (diario.getFlag('atlas','cartografia')) atualizar();
+    secao.addEventListener('atlas:mapa', aoMapa);
+    liberacoes.push(()=>secao.removeEventListener('atlas:mapa', aoMapa));
+    const registrosAlterados = diario => {
+      if (!diario.getFlag?.('atlas','registros')) return;
+      clearTimeout(this.adiado);
+      this.adiado = setTimeout(()=>{
+        visoes = ordenar(consultarRegistros());
+        atual = visoes.find(v=>v.diario===atual?.diario) ?? visoes[0] ?? null;
+        preencher();
+        aplicar(false);
+      },400);
     };
-    const desconectar = ()=>{ estado.textContent = 'Foundry desconectado · cópia local'; };
-    const eventos = ['createJournalEntry','updateJournalEntry','deleteJournalEntry'];
-    for (const evento of eventos) Hooks.on(evento,diarioAlterado);
-    game.socket?.on('disconnect',desconectar);
-    game.socket?.on('connect',atualizar);
-    this.liberar = () => {
-      for (const evento of eventos) Hooks.off(evento,diarioAlterado);
-      game.socket?.off('disconnect',desconectar);
-      game.socket?.off('connect',atualizar);
-      liberarRegistros?.();
-      liberarCalendario?.();
-      liberarMapa();
-    };
+    const registrosEventos = ['createJournalEntry','updateJournalEntry','deleteJournalEntry'];
+    for (const evento of registrosEventos) Hooks.on(evento,registrosAlterados);
+    liberacoes.push(()=>{ clearTimeout(this.adiado); for (const evento of registrosEventos) Hooks.off(evento,registrosAlterados); });
+
+    if (gm) {
+      const arquivo = document.createElement('input');
+      arquivo.type = 'file';
+      arquivo.accept = '.json';
+      const importar = document.createElement('button');
+      importar.type = 'button';
+      importar.textContent = 'Importar';
+      importar.title = 'Importar cartografia da campanha';
+      importar.onclick = () => arquivo.click();
+      arquivo.onchange = async () => {
+        try {
+          if (!arquivo.files.length) return;
+          const {revisao} = consultar();
+          const dados = JSON.parse(await arquivo.files[0].text());
+          if (!confirm('Aplicar '+dados.locais.length+' locais de '+dados.campanha+' sobre a revisão '+revisao+'?')) return;
+          const salvo = await sincronizar(dados,revisao);
+          ui.notifications.info('Atlas sincronizado. Revisão '+salvo.revisao);
+        } catch (erro) {
+          ui.notifications.error(erro.message);
+        } finally { arquivo.value = ''; }
+      };
+      cabecalho.append(importar);
+      const liberarCalendario = acompanharCalendario(secao,obterMundo(atlas?.mundo).calendario);
+      if (liberarCalendario) liberacoes.push(liberarCalendario);
+      let ultima = inicial;
+      estado.textContent = inicial ? 'Diário · revisão '+inicial : 'Aguardando cartografia';
+      const atualizar = ()=>{
+        try {
+          const atual = consultar();
+          if (!atual.atlas || atual.revisao<ultima) throw Error('Diário ausente ou revisão anterior.');
+          secao.dispatchEvent(new CustomEvent('atlas:atualizar',{detail:atual.atlas}));
+          if (estado.textContent.startsWith('Sincronizado')) {
+            ultima = atual.revisao;
+            estado.textContent += ' · revisão '+ultima;
+          }
+        } catch (erro) { estado.textContent = 'Última cópia mantida · '+erro.message; }
+      };
+      const diarioAlterado = diario=>{
+        if (diario.getFlag('atlas','cartografia')) atualizar();
+      };
+      const desconectar = ()=>{ estado.textContent = 'Foundry desconectado · cópia local'; };
+      const eventos = ['createJournalEntry','updateJournalEntry','deleteJournalEntry'];
+      for (const evento of eventos) Hooks.on(evento,diarioAlterado);
+      game.socket?.on('disconnect',desconectar);
+      game.socket?.on('connect',atualizar);
+      liberacoes.push(()=>{
+        for (const evento of eventos) Hooks.off(evento,diarioAlterado);
+        game.socket?.off('disconnect',desconectar);
+        game.socket?.off('connect',atualizar);
+      });
+    } else {
+      estado.textContent = atual ? 'Registros de '+atual.nome : 'Sem registros para o seu personagem';
+    }
+    this.liberar = () => { for (const liberar of liberacoes.reverse()) liberar?.(); };
   }
 
   _onClose(opcoes) {

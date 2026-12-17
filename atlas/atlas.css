@@ -74,3 +74,27 @@
 .peregrinos-atlas .registros-detalhe .evento b { color:#e5c487; font-size:12px; }
 .peregrinos-atlas .registros-detalhe p { margin:4px 0; line-height:1.4; }
 .peregrinos-atlas .registros .vazio { color:#bcc9c8; padding:8px; }
+
+/* Camada da campanha: barra de tempo, fichas e painel do local */
+.peregrinos-atlas .linha-tempo { position:absolute; left:50%; transform:translateX(-50%); bottom:34px; width:min(720px,calc(100% - 140px)); z-index:5; padding:8px 12px 10px; background:linear-gradient(#1b3a42f2,#10282ff2); border:1px solid #ac986a; border-radius:8px; box-shadow:0 6px 20px #0008; }
+.peregrinos-atlas .linha-tempo-cima { display:flex; align-items:center; gap:10px; }
+.peregrinos-atlas .linha-tempo input[type=range] { flex:1; accent-color:#e5c487; height:6px; padding:0; }
+.peregrinos-atlas .linha-tempo .jogar { width:34px; height:34px; border-radius:50%; background:#e5c487; color:#10282f; border:0; font-size:14px; cursor:pointer; }
+.peregrinos-atlas .linha-tempo .relogio { min-width:230px; font:bold 14px Georgia,serif; color:#e5c487; }
+.peregrinos-atlas .linha-tempo .agora { margin:6px 2px 4px; font-size:13px; color:#fff6e1; min-height:18px; }
+.peregrinos-atlas .legenda { display:flex; flex-wrap:wrap; gap:6px; }
+.peregrinos-atlas .legenda button { width:auto; height:auto; padding:3px 10px; border-radius:999px; border:1px solid var(--cor,#887751); background:#142d33; color:#fff6e1; font:12px system-ui; cursor:pointer; box-shadow:inset 3px 0 0 var(--cor,#887751); }
+.peregrinos-atlas .legenda button.camada { box-shadow:none; border-color:#557073; }
+.peregrinos-atlas .legenda button.apagado { opacity:.45; text-decoration:line-through; }
+.peregrinos-atlas .ficha-info { position:absolute; top:58px; right:60px; z-index:5; max-width:300px; padding:10px 14px; background:#fff4d6; color:#28231c; border:1px solid #ac986a; border-radius:6px; box-shadow:0 4px 14px #0006; }
+.peregrinos-atlas .ficha-info b { font:bold 15px Georgia,serif; display:block; }
+.peregrinos-atlas .ficha-info small { color:#6d5a2e; }
+.peregrinos-atlas .ficha-info p { margin:4px 0 0; font-size:13px; line-height:1.35; }
+.peregrinos-atlas header .visao { max-width:190px; }
+.peregrinos-atlas .registros { padding-top:34px; }
+.peregrinos-atlas .registros h2 { margin:0; font:bold 17px Georgia,serif; color:#e5c487; letter-spacing:.04em; border:0; }
+.peregrinos-atlas .registros .fechar { position:absolute; top:6px; right:8px; width:28px; height:28px; padding:0; border-radius:50%; font-size:18px; line-height:1; }
+@container (max-width:900px) {
+  .peregrinos-atlas .linha-tempo { width:calc(100% - 20px); bottom:28px; }
+  .peregrinos-atlas .linha-tempo .relogio { min-width:0; font-size:12px; }
+}

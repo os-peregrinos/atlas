@@ -48,7 +48,7 @@ function interfaceMapa(raiz) {
     <output aria-live="polite">Carregando mapa…</output>
     <div class="locais-campanha"></div>
     <footer><span class="cursor" title="Longitude, latitude"></span>
-      <select class="unidade" aria-label="Unidade da régua e da escala"><option>km</option><option>m</option><option>mi</option><option>ft</option></select>
+      <select class="unidade" aria-label="Unidade da régua e da escala"><option>mi</option><option>ft</option></select>
       <span class="estado"></span></footer>`;
 }
 
@@ -211,6 +211,7 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
       mapa.addLayer({id:'locais-campanha',source:'campanha',type:'circle',
         paint:{'circle-radius':['interpolate',['linear'],['zoom'],2,3,9,6],'circle-color':'#953d24','circle-stroke-color':'#fff2cb','circle-stroke-width':2}});
       configurarCamadas();
+      raiz.dispatchEvent(new CustomEvent('atlas:mapa',{detail:mapa}));
     });
     obter('.inicio').onclick = ()=>{ limpar(); mapa.easeTo(inicio); };
     obter('.mundo').onclick = ()=>{ limpar(); mapa.fitBounds(limites); };

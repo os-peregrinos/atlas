@@ -22,6 +22,59 @@ async function lerPasta(raiz, pasta) {
   return saida;
 }
 
+const cores = ['#e5c487','#7fc4d6','#d98b6a','#a9c97b','#c79be0','#e0d36a','#8fa6e0','#e08fb3'];
+const minutos = hora => { const [h, m] = String(hora).split(':').map(Number); return h*60+(m||0); };
+
+// Lê as rotas dos episódios até o limite. Cada arquivo epNN.json traz pontos, trechos e cartografia;
+// epNN-eventos.json traz os eventos da cronologia com dia e hora.
+async function lerRotas(raiz, ate) {
+  const rotas = {pontos:{}, areas:[], linhas:[], arvores:[], trechos:[], eventos:[]};
+  for (let ep = 1; ep <= ate; ep++) {
+    const nome = String(ep).padStart(2, '0');
+    const pasta = join(raiz, 'campanha/cartografia/rotas');
+    let arquivo;
+    try { arquivo = JSON.parse(await readFile(join(pasta, 'ep'+nome+'.json'), 'utf8')); } catch (erro) { if (erro.code === 'ENOENT') continue; throw erro; }
+    Object.assign(rotas.pontos, Object.fromEntries(Object.entries(arquivo.pontos).map(([id, p]) => [ep+':'+id, {...p, id:ep+':'+id}])));
+    rotas.areas.push(...(arquivo.cartografia?.areas ?? []).map(a => ({...a, id:ep+':'+a.id})));
+    rotas.linhas.push(...(arquivo.cartografia?.linhas ?? []).map(l => ({...l, id:ep+':'+l.id})));
+    rotas.arvores.push(...(arquivo.cartografia?.arvores ?? []));
+    rotas.trechos.push(...arquivo.trechos.map(t => ({...t, id:ep+':'+t.id, episodio:ep,
+      de:t.de ? ep+':'+t.de : null, para:t.para ? ep+':'+t.para : null})));
+    try {
+      const eventos = JSON.parse(await readFile(join(pasta, 'ep'+nome+'-eventos.json'), 'utf8')).eventos;
+      rotas.eventos.push(...eventos.filter(e => e.hora !== null && e.dia).map(e => ({...e, episodio:ep})));
+    } catch (erro) { if (erro.code !== 'ENOENT') throw erro; }
+  }
+  return rotas;
+}
+
+function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
+  const meus = id => !ids || ids.has(id);
+  const trechos = rotas.trechos.filter(t => !nomeJogador || t.personagens.includes(nomeJogador));
+  const usados = new Set(trechos.flatMap(t => [t.de, t.para]).filter(Boolean));
+  const pontos = Object.values(rotas.pontos).filter(p => usados.has(p.id) || (!nomeJogador ? true : meus(p.local_id)));
+  const areas = rotas.areas.filter(a => meus(a.local_id));
+  const linhas = rotas.linhas.filter(l => meus(l.local_id));
+  const eventos = rotas.eventos.filter(e => !nomeJogador || norm(e.envolvidos).includes(norm(jogadores.find(p => p.id === nomeJogador)?.titulo)));
+  if (!trechos.length && !pontos.length) return null;
+  const horas = trechos.flatMap(t => [minutos(t.inicio.momento.hora), minutos(t.fim.momento.hora)]);
+  return {
+    unidade:'pes_e_milhas',
+    inicio:Math.min(...horas), fim:Math.max(...horas),
+    dia:trechos[0] ? {dia:trechos[0].inicio.momento.dia, mes:trechos[0].inicio.momento.mes, ano:trechos[0].inicio.momento.ano} : null,
+    personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
+      .map((p, i) => [p.id, {nome:p.titulo, cor:cores[i % cores.length]}])),
+    pontos:pontos.map(({id, nome, local_id, ponto, qualidade, base}) => ({id, nome, registro_id:local_id, ponto, qualidade, base})),
+    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, cor, telhado, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, cor, telhado, qualidade, base})),
+    linhas:linhas.map(({id, nome, tipo, local_id, caminho, qualidade, base}) => ({id, nome, tipo, registro_id:local_id, caminho, qualidade, base})),
+    arvores:rotas.arvores,
+    trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte}) => ({
+      id, personagens, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte,
+      inicio:minutos(inicio.momento.hora), fim:minutos(fim.momento.hora)})),
+    eventos:eventos.map(e => ({ordem:e.ordem, titulo:e.titulo, minuto:e.hora*60+(e.minuto||0), local:e.local, resumo:e.resumo}))
+  };
+}
+
 export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   const jogadores = await lerPasta(raiz, 'Personagens dos Jogadores');
   const eventos = (await lerPasta(raiz, 'Eventos')).filter(e => e.historico?.[0]?.revelacao?.episodio <= ateEpisodio);
@@ -73,5 +126,11 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   mestre.sort(ordem);
   const personagens = [...porPersonagem.values()].filter(p => p.registros.length);
   personagens.forEach(p => p.registros.sort(ordem));
-  return {versao:1, ate_episodio:ateEpisodio, mestre, personagens};
+  const rotas = await lerRotas(raiz, ateEpisodio);
+  const mapaMestre = montarMapa(rotas, jogadores);
+  personagens.forEach(p => {
+    const ids = new Set(p.registros.map(r => r.id));
+    p.mapa = montarMapa(rotas, jogadores, ids, p.id);
+  });
+  return {versao:1, ate_episodio:ateEpisodio, mestre, mapa:mapaMestre, personagens};
 }

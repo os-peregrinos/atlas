@@ -27,4 +27,4 @@ console.log(snapshot, lugares.length, 'localidades');
 const { execFileSync } = await import('node:child_process');
 const { version } = JSON.parse(ler('atlas/module.json'));
 mkdirSync('pacotes', {recursive:true});
-execFileSync('tar.exe', ['-a', '-cf', 'pacotes/atlas-' + version + '.zip', '-C', 'atlas', 'module.json','atlas.css','atlas.js','modulo.js','nucleo.js','mapa.js','persistencia.js','registros.js','calendario.js','ferramentas.js','mundos.js','dados']);
+execFileSync('tar.exe', ['-a', '-cf', 'pacotes/atlas-' + version + '.zip', '-C', 'atlas', 'module.json','atlas.css','atlas.js','modulo.js','nucleo.js','mapa.js','persistencia.js','registros.js','campanha-mapa.js','trajetos.js','silhuetas.js','calendario.js','ferramentas.js','mundos.js','dados']);

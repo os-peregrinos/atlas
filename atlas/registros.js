@@ -9,10 +9,11 @@ const normalizar = texto => String(texto ?? '').normalize('NFD').replace(/\p{M}/
 
 function validar(dados) {
   const texto = valor => typeof valor === 'string' && valor.trim() && valor.length <= 250;
+  const mapaOk = mapa => mapa === undefined || mapa === null || (Array.isArray(mapa.pontos) && Array.isArray(mapa.areas) && (mapa.linhas === undefined || Array.isArray(mapa.linhas)) && Array.isArray(mapa.arvores) && Array.isArray(mapa.trechos) && Array.isArray(mapa.eventos) && Number.isFinite(mapa.inicio) && Number.isFinite(mapa.fim));
   const lista = registros => Array.isArray(registros) && registros.every(r =>
     texto(r.id) && texto(r.nome) && r.categoria in rotulos && Array.isArray(r.historico));
-  if (dados?.versao !== 1 || !Number.isSafeInteger(dados.ate_episodio) || !lista(dados.mestre)
-    || !Array.isArray(dados.personagens) || !dados.personagens.every(p => texto(p.id) && texto(p.nome) && lista(p.registros))) {
+  if (dados?.versao !== 1 || !Number.isSafeInteger(dados.ate_episodio) || !lista(dados.mestre) || !mapaOk(dados.mapa)
+    || !Array.isArray(dados.personagens) || !dados.personagens.every(p => texto(p.id) && texto(p.nome) && lista(p.registros) && mapaOk(p.mapa))) {
     throw Error('Contrato de registros inválido.');
   }
   return dados;
@@ -28,12 +29,12 @@ export async function sincronizarRegistros(dados) {
   if (!game.user.isGM) throw Error('Só o mestre sincroniza os registros.');
   validar(dados);
   const alvos = [{tipo:'mestre', id:'mestre', nome:'Registros · Mestre', ate_episodio:dados.ate_episodio,
-    registros:dados.mestre, ownership:{default:0}, donos:[]}];
+    registros:dados.mestre, mapa:dados.mapa ?? null, ownership:{default:0}, donos:[]}];
   for (const p of dados.personagens) {
     const ator = game.actors.find(a => a.type === 'character' && normalizar(a.name) === normalizar(p.nome));
     const donos = ator ? game.users.filter(u => !u.isGM && ator.testUserPermission(u, 'OWNER')) : [];
     alvos.push({tipo:'personagem', id:p.id, nome:'Registros · '+p.nome, personagem:p.nome, ate_episodio:dados.ate_episodio,
-      registros:p.registros, ownership:{default:0, ...Object.fromEntries(donos.map(u => [u.id, 2]))},
+      registros:p.registros, mapa:p.mapa ?? null, ownership:{default:0, ...Object.fromEntries(donos.map(u => [u.id, 2]))},
       donos:donos.map(u => u.name), ator:ator?.id ?? null});
   }
   const atuais = game.journal.contents.filter(d => d.getFlag('atlas', chave));
@@ -66,69 +67,70 @@ const criar = (etiqueta, classe, texto) => {
   return no;
 };
 
-// Monta o painel. `visoes` é a lista de diários que o usuário pode ver.
-export function montarRegistros(raiz, visoes) {
+// Monta o painel de uma visão (a do mestre ou a de um personagem). Devolve {liberar, abrir}.
+export function montarRegistros(raiz, visao) {
   const painel = criar('section', 'registros');
-  if (!visoes.length) {
+  const fechar = criar('button', 'fechar', '×'); fechar.type = 'button'; fechar.title = 'Fechar registros';
+  const entregar = {liberar: () => painel.remove(), abrir: () => {}, aoFechar: null};
+  fechar.onclick = () => entregar.aoFechar?.();
+  painel.append(fechar);
+  raiz.append(painel);
+  if (!visao) {
     painel.append(criar('p', 'vazio', game.user.isGM
       ? 'Nenhum registro sincronizado ainda. Peça ao assistente para sincronizar os registros.'
       : 'Seu personagem ainda não tem registros neste Atlas.'));
-    raiz.append(painel);
-    return () => painel.remove();
+    return entregar;
   }
-  const barra = criar('div', 'registros-barra');
-  const seletor = criar('select');
-  seletor.title = 'Quem está consultando';
-  visoes.sort((a, b) => (a.tipo === 'mestre' ? -1 : b.tipo === 'mestre' ? 1 : a.nome.localeCompare(b.nome, 'pt')))
-    .forEach((v, i) => seletor.append(new Option(v.tipo === 'mestre' ? 'Mestre (tudo)' : v.nome, String(i))));
-  seletor.hidden = visoes.length === 1;
+  painel.append(criar('h2', '', visao.tipo === 'mestre' ? 'Registros · Mestre' : 'Registros · ' + visao.nome));
   const busca = criar('input'); busca.type = 'search'; busca.placeholder = 'Buscar registro';
-  barra.append(seletor, busca);
   const filtros = criar('div', 'registros-filtros');
   const lista = criar('ul', 'registros-lista');
   const detalhe = criar('article', 'registros-detalhe');
-  painel.append(barra, filtros, lista, detalhe);
-  raiz.append(painel);
+  painel.append(busca, filtros, lista, detalhe);
   let categoria = null;
+  const todos = visao.registros;
   const pintar = () => {
-    const visao = visoes[Number(seletor.value)];
     const termo = normalizar(busca.value);
-    const todos = visao.registros;
     filtros.replaceChildren(...[null, ...Object.keys(rotulos).filter(c => todos.some(r => r.categoria === c))].map(c => {
-      const botao = criar('button', '', c ? rotulos[c]+' '+todos.filter(r => r.categoria === c).length : 'Tudo '+todos.length);
+      const botao = criar('button', '', c ? rotulos[c] + ' ' + todos.filter(r => r.categoria === c).length : 'Tudo ' + todos.length);
       botao.type = 'button'; botao.setAttribute('aria-pressed', String(categoria === c));
       botao.onclick = () => { categoria = c; pintar(); };
       return botao;
     }));
     const vistos = todos.filter(r => (!categoria || r.categoria === categoria) && (!termo || normalizar(r.nome).includes(termo)));
     lista.replaceChildren(...vistos.map(r => {
-      const item = criar('li'); const botao = criar('button', 'cat-'+r.categoria);
+      const item = criar('li'); const botao = criar('button', 'cat-' + r.categoria);
       botao.type = 'button';
       botao.append(criar('span', 'tag', rotulos[r.categoria].replace(/s$/, '')), criar('span', '', r.nome));
-      botao.onclick = () => mostrar(r, visao);
+      botao.onclick = () => mostrar(r);
       item.append(botao); return item;
     }));
     if (!vistos.length) lista.append(criar('li', 'vazio', 'Nada encontrado.'));
   };
-  const mostrar = (registro, visao) => {
-    detalhe.replaceChildren(criar('h3', '', registro.nome), criar('p', 'subtitulo', rotulos[registro.categoria]+' · até o episódio '+visao.ate_episodio));
+  const mostrar = registro => {
+    detalhe.replaceChildren(criar('h3', '', registro.nome), criar('p', 'subtitulo', rotulos[registro.categoria] + ' · até o episódio ' + visao.ate_episodio));
     if (registro.resumo) detalhe.append(criar('p', 'resumo', registro.resumo));
-    if (registro.situacao) detalhe.append(criar('p', '', 'Situação: '+registro.situacao));
-    if (registro.localizacao) detalhe.append(criar('p', '', 'Localização: '+registro.localizacao));
+    if (registro.situacao) detalhe.append(criar('p', '', 'Situação: ' + registro.situacao));
+    if (registro.localizacao) detalhe.append(criar('p', '', 'Localização: ' + registro.localizacao));
     for (const h of registro.historico) {
       const bloco = criar('div', 'evento');
-      bloco.append(criar('b', '', 'Ep. '+h.episodio+' · '+h.data+(h.horario && h.horario !== 'Desconhecido' ? ' · '+h.horario : '')),
+      bloco.append(criar('b', '', 'Ep. ' + h.episodio + ' · ' + h.data + (h.horario && h.horario !== 'Desconhecido' ? ' · ' + h.horario : '')),
         criar('p', '', h.descricao));
       if (h.local) bloco.append(criar('small', '', h.local));
       detalhe.append(bloco);
     }
     if (registro.rumores?.length) {
       detalhe.append(criar('h4', '', 'Rumores e questões em aberto'));
-      for (const r of registro.rumores) detalhe.append(criar('p', '', r.tipo+': '+r.texto));
+      for (const r of registro.rumores) detalhe.append(criar('p', '', r.tipo + ': ' + r.texto));
     }
   };
-  seletor.onchange = () => { detalhe.replaceChildren(); pintar(); };
+  entregar.abrir = (id, nome) => {
+    const registro = todos.find(r => r.id === id);
+    if (registro) return mostrar(registro);
+    detalhe.replaceChildren(criar('h3', '', nome ?? 'Local'),
+      criar('p', 'vazio', visao.tipo === 'mestre' ? 'Este lugar ainda não tem dossiê até o episódio '+visao.ate_episodio+'.' : 'Seu personagem ainda não sabe nada específico sobre este lugar.'));
+  };
   busca.oninput = pintar;
   pintar();
-  return () => painel.remove();
+  return entregar;
 }
