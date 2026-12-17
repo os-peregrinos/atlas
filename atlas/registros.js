@@ -13,7 +13,8 @@ function validar(dados) {
   const lista = registros => Array.isArray(registros) && registros.every(r =>
     texto(r.id) && texto(r.nome) && r.categoria in rotulos && Array.isArray(r.historico));
   if (dados?.versao !== 1 || !Number.isSafeInteger(dados.ate_episodio) || !lista(dados.mestre) || !mapaOk(dados.mapa)
-    || !Array.isArray(dados.personagens) || !dados.personagens.every(p => texto(p.id) && texto(p.nome) && lista(p.registros) && mapaOk(p.mapa))) {
+    || !Array.isArray(dados.personagens) || !dados.personagens.every(p => texto(p.id) && texto(p.nome) && lista(p.registros) && mapaOk(p.mapa)
+      && (p.observadores===undefined || Array.isArray(p.observadores) && p.observadores.every(texto)))) {
     throw Error('Contrato de registros inválido.');
   }
   return dados;
@@ -35,7 +36,11 @@ export async function sincronizarRegistros(dados) {
     const atores = game.actors.filter(a => a.type === 'character' && normalizar(a.name) === normalizar(p.nome));
     if (atores.length>1) throw Error('Há mais de uma ficha com o nome '+p.nome+'.');
     const [ator] = atores;
-    const donos = ator ? game.users.filter(u => !u.isGM && ator.testUserPermission(u, 'OWNER')) : [];
+    const nomes = (p.observadores ?? []).map(normalizar);
+    const indicados = nomes.map(nome => game.users.find(u => !u.isGM && normalizar(u.name) === nome));
+    if (indicados.includes(undefined)) throw Error('Usuário observador não encontrado para '+p.nome+'.');
+    // Donos da ficha e usuários indicados veem o diário (nível de observador, sem editar), sem tocar na ficha.
+    const donos = [...new Set([...(ator ? game.users.filter(u => !u.isGM && ator.testUserPermission(u, 'OWNER')) : []), ...indicados])];
     alvos.push({tipo:'personagem', id:p.id, nome:'Registros · '+p.nome, personagem:p.nome, ate_episodio:dados.ate_episodio,
       registros:p.registros, mapa:p.mapa ?? null, ownership:{default:0, ...Object.fromEntries(donos.map(u => [u.id, 2]))},
       donos:donos.map(u => u.name), ator:ator?.id ?? null});

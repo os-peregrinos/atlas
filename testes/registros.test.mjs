@@ -65,3 +65,21 @@ test('o mapa de cada personagem só tem os trechos, pontos e eventos dele',async
   assert.equal(r.mapa.trechos.length, 2);
   assert.equal(ana.mapa.unidade, 'pes_e_milhas');
 });
+
+test('observadores indicados por nome veem o diário sem virar donos da ficha e nomes inexistentes bloqueiam', async () => {
+  const {sincronizarRegistros} = await import('../atlas/registros.js');
+  const usuarios = [{id:'u1', name:'Ana Teste', isGM:false}, {id:'u2', name:'Beto Teste', isGM:false}, {id:'gm', name:'Mestre', isGM:true}];
+  const fichas = [{type:'character', name:'Fulana Fictícia', testUserPermission:u=>u.id==='u1'}, {type:'character', name:'Sem Dono', testUserPermission:()=>false}];
+  const diarios = [];
+  globalThis.game = {user:{isGM:true}, users:usuarios, actors:fichas, journal:{contents:diarios}};
+  globalThis.foundry = {documents:{JournalEntry:{create:async ({name,ownership,flags})=>{ diarios.push({name,ownership,getFlag:(_,c)=>flags.atlas[c],update:async()=>{},delete:async()=>{}}); }}}};
+  const dados = observadores => ({versao:1, ate_episodio:1, mestre:[], personagens:[
+    {id:'pj_a', nome:'Fulana Fictícia', registros:[]}, {id:'pj_b', nome:'Sem Dono', registros:[], observadores}]});
+  const resumo = await sincronizarRegistros(dados(['Beto Teste']));
+  const dono = resumo.personagens.find(p=>p.nome==='Fulana Fictícia'), sem = resumo.personagens.find(p=>p.nome==='Sem Dono');
+  assert.deepEqual(dono.donos, ['Ana Teste']);
+  assert.deepEqual(sem.donos, ['Beto Teste']);
+  const diarioSem = diarios.find(d=>d.name==='Registros · Sem Dono');
+  assert.deepEqual(diarioSem.ownership, {default:0, u2:2});
+  await assert.rejects(sincronizarRegistros(dados(['Quem?'])), /não encontrado/);
+});

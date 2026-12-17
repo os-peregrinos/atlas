@@ -34,7 +34,7 @@ const pasta = previa ? 'node_modules/.previa-atlas' : 'atlas';
 if (previa) {
   mkdirSync(pasta,{recursive:true});
   const {manifest, download, ...dados} = JSON.parse(ler('atlas/module.json'));
-  writeFileSync(pasta+'/module.json',JSON.stringify({...dados,version:'0.5.2-dev',title:dados.title+' (teste local)'},null,2));
+  writeFileSync(pasta+'/module.json',JSON.stringify({...dados,version:'0.5.3-dev',title:dados.title+' (teste local)'},null,2));
 }
 execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows','System32','tar.exe'),
   ['-a','-cf',nome,'-C',pasta,'module.json','-C',previa?'../../atlas':'.',...fontes,...recursos.map(nome=>'dados/'+nome)]);
