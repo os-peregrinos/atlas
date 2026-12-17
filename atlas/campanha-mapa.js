@@ -45,15 +45,6 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
     rota('campanha-rotas', 'andado', comum, camadasDaCampanha.rotaAndada);
     rota('campanha-rotas-trilhas', 'andado', ['==', ['get', 'tipo_via'], 'trilha'], {...camadasDaCampanha.rotaAndada, ...camadasDaCampanha.trilha});
     rota('campanha-rotas-fora-de-via', 'andado', ['==', ['get', 'tipo_via'], 'fora_de_via'], {...camadasDaCampanha.rotaAndada, ...camadasDaCampanha.foraDeVia});
-    // Massa fechada de floresta: mesma tinta das copas do estilo (copas-vila), com o contorno só nas bordas.
-    const copa = mapa.getStyle().layers.find(l => l.id === 'copas-vila');
-    if (copa) {
-      const antes = mapa.getLayer('luz-copas-vila') ? 'luz-copas-vila' : undefined;
-      mapa.addLayer({id: 'campanha-massa', source: 'vila', type: 'fill', minzoom: copa.minzoom - 2, filter: ['==', ['get', 'tipo'], 'massa'],
-        paint: {'fill-antialias': false, 'fill-color': copa.paint['fill-color'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], copa.minzoom - 2, 0, copa.minzoom + 1.4, 0.88]}}, antes);
-      mapa.addLayer({id: 'campanha-massa-borda', source: 'vila', type: 'line', minzoom: copa.minzoom - 2, filter: ['==', ['get', 'tipo'], 'borda-massa'],
-        layout: {'line-join': 'round'}, paint: {'line-color': copa.paint['fill-outline-color'], 'line-width': 1.2, 'line-opacity': 0.8}}, antes);
-    }
     mapa.addLayer({id: 'campanha-pontos', source: 'campanha-pontos', type: 'circle', minzoom: 5, paint: camadasDaCampanha.marco});
     mapa.addLayer({id: 'campanha-pontos-nomes', source: 'campanha-pontos', type: 'symbol', minzoom: 12, layout: {
       'text-field': ['get', 'nome'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': 1, 'text-max-width': 9},
@@ -158,7 +149,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
   }
 
   const grupos = {
-    'Construções': ['sombra-edificios-vila', 'silhuetas-vila', 'cumeeiras-vila', 'clareiras-vila', 'cercas-vila'], 'Árvores': ['copas-vila', 'luz-copas-vila', 'campanha-massa', 'campanha-massa-borda'], 'Colinas': ['colinas-vila', 'relevo-vila'],
+    'Construções': ['sombra-edificios-vila', 'silhuetas-vila', 'cumeeiras-vila', 'clareiras-vila', 'cercas-vila'], 'Árvores': ['copas-vila', 'luz-copas-vila'], 'Colinas': ['colinas-vila', 'relevo-vila'],
     'Estradas autorais': ['estradas-vila', 'trilhas-vila', 'margens-viarias-vila'],
     'Rotas': ['campanha-rotas', 'campanha-rotas-previstas', 'campanha-rotas-trilhas', 'campanha-rotas-fora-de-via'], 'Pontos': ['campanha-pontos', 'campanha-pontos-nomes']
   };

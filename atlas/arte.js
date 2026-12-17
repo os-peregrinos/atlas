@@ -81,13 +81,7 @@ export function feicoesDaCampanha(mapa, raio, quando = () => 0) {
   const info = (a, q) => ({nome: a.nome, registro_id: a.registro_id ?? null, qualidade: a.qualidade, base: a.base ?? '', q});
   for (const entrada of itensDoMapa(mapa)) {
     const {item, tipo: natureza} = entrada, q = quando(entrada);
-    if (natureza === 'area' && item.tipo === 'floresta') {
-      // Massa fechada de árvores: uma silhueta de copa contínua, com manchas de luz, sem copas individuais.
-      // O preenchimento usa a tinta de copa do estilo; só o contorno externo é traçado, sem emendas entre as faixas.
-      feicoes.push(silhueta(item.poligono, 'massa', {...info(item, q), id: item.id}));
-      for (const luz of item.luz ?? []) feicoes.push(silhueta(luz, 'luz-copa', {q}));
-      for (const borda of item.borda ?? []) feicoes.push(caminho(borda, {tipo: 'borda-massa', q}));
-    } else if (natureza === 'area') {
+    if (natureza === 'area') {
       const tipo = tipoDeArea[item.tipo] ?? 'clareira';
       const borda = tipo === 'colina' ? suavizarLinha([...item.poligono.slice(0, -1), item.poligono[0]]) : item.poligono;
       feicoes.push(silhueta(borda, tipo, {...info(item, q), id: item.id, ...(tipo === 'edificacao' && item.cobertura ? {cobertura: item.cobertura} : {})}));

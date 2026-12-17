@@ -48,9 +48,3 @@ test('colinas ganham relevo, cercas e o minuto em que foram vistas',()=>{
   assert.equal(features.find(f=>f.properties.tipo==='cerca').properties.q, 90);
 });
 
-test('a floresta fechada é uma silhueta única de copa, sem copas individuais',()=>{
-  const floresta = {id:'f', nome:'Floresta', tipo:'floresta', cenario:true, poligono:[[10,10],[10.004,10],[10.004,10.002],[10,10.002],[10,10]], luz:[[[10.001,10.0005],[10.002,10.0005],[10.002,10.001]]], borda:[[[10,10.002],[10.004,10.002]]]};
-  const {features} = feicoesDaCampanha({areas:[floresta], linhas:[], arvores:[]}, raio, () => 12);
-  assert.deepEqual(features.map(f=>f.properties.tipo), ['massa','luz-copa','borda-massa']);
-  assert.ok(features.every(f=>f.properties.q === 12));
-});
