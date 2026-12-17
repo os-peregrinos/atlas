@@ -1,5 +1,25 @@
 import { montarAtlas } from './atlas.js';
 
+function acompanharCalendario(secao) {
+  if (!game.modules.get('calendaria')?.active) return;
+  const relogio = document.createElement('time');
+  relogio.title = 'Data e hora da campanha no Calendaria';
+  secao.querySelector('header').append(relogio);
+  function atualizar() {
+    const api = globalThis.CALENDARIA?.api;
+    const data = api?.formatDate(null, 'DD MMMM YYYY');
+    relogio.textContent = data ? data + ' · ' + api.formatDate(null, 'time24') : '';
+    relogio.hidden = !data;
+  }
+  atualizar();
+  const eventos = ['calendaria.ready', 'calendaria.dateTimeChange',
+    'calendaria.calendarSwitched', 'calendaria.calendarUpdated'];
+  for (const evento of eventos) Hooks.on(evento, atualizar);
+  return () => {
+    for (const evento of eventos) Hooks.off(evento, atualizar);
+  };
+}
+
 class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: 'atlas',
@@ -14,7 +34,12 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   _replaceHTML(secao, conteudo) {
     this.liberar?.();
     conteudo.replaceChildren(secao);
-    this.liberar = montarAtlas(secao);
+    const liberarMapa = montarAtlas(secao);
+    const liberarCalendario = acompanharCalendario(secao);
+    this.liberar = () => {
+      liberarCalendario?.();
+      liberarMapa();
+    };
   }
 
   _onClose(opcoes) {

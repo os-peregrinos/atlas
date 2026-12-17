@@ -1,4 +1,9 @@
-#atlas .window-content { padding:0; overflow:hidden; }
+#atlas .window-content { padding:0; overflow:hidden; container-type:inline-size; }
+.peregrinos-atlas time { color:#f4d8a0; font: 14px system-ui; font-variant-numeric:tabular-nums; }
+@container (max-width:680px) {
+  .peregrinos-atlas header { flex-wrap:wrap; }
+  .peregrinos-atlas time { width:100%; text-align:center; }
+}
 .peregrinos-atlas { position:relative; display:flex; flex:1; flex-direction:column; height:100%; min-height:0; background:#345969; color:#f4ead2; font:15px system-ui; }
 .peregrinos-atlas header { display:flex; align-items:center; gap:12px; padding:10px 16px; background:#152e36; }
 .peregrinos-atlas strong { letter-spacing:.2em; color:#e5c487; font: bold 19px Georgia,serif; }

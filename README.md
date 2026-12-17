@@ -1,6 +1,8 @@
 # Os Peregrinos | Atlas
 
-Atlas para o Foundry VTT. O primeiro mapa é Toril, com 1.401 localidades, busca e navegação a partir de Hillsfar. A versão 0.1.0 é experimental e ainda precisa de validação no Foundry 13 ou superior.
+Atlas para o Foundry VTT. O primeiro mapa é Toril, com 1.401 localidades, busca e navegação a partir de Hillsfar. A versão 0.1.1 é experimental e ainda precisa de validação no Foundry 13 ou superior.
+
+Quando o Calendaria está ativo, o cabeçalho acompanha a data e a hora do mundo. O Atlas não altera o relógio nem importa notas.
 
 ## Instalação
 
@@ -12,7 +14,7 @@ https://raw.githubusercontent.com/os-peregrinos/atlas/main/atlas/module.json
 
 Ative o módulo no mundo. Como mestre, abra Atlas na aba Cenas ou use Alt + T. A macro de script equivalente é `game.modules.get("atlas").api.abrir()`.
 
-Para instalação manual, extraia [atlas-0.1.0.zip](pacotes/atlas-0.1.0.zip) em `Data/modules/atlas`. O arquivo `module.json` deve ficar diretamente nessa pasta.
+Para instalação manual, extraia [atlas-0.1.1.zip](pacotes/atlas-0.1.1.zip) em `Data/modules/atlas`. O arquivo `module.json` deve ficar diretamente nessa pasta.
 
 ## Desenvolvimento
 
