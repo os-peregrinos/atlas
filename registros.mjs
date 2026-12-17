@@ -84,7 +84,7 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
       .map((p, i) => [p.id, {nome:p.titulo, cor:cores[i % cores.length]}])),
     pontos:pontos.map(({id, nome, local_id, ponto, qualidade, base}) => ({id, nome, registro_id:local_id, ponto, qualidade, base})),
     visao_pes:rotas.visao_pes,
-    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base})),
+    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, luz, borda, cobertura, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, luz, borda, cobertura, cenario, visao_pes, qualidade, base})),
     linhas:linhas.map(({id, nome, tipo, local_id, caminho, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, registro_id:local_id, caminho, cenario, visao_pes, qualidade, base})),
     arvores,
     trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte}) => ({
