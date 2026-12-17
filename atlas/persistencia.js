@@ -1,3 +1,4 @@
+import { obterMundo } from './mundos.js';
 import { validarAtlas } from './nucleo.js';
 
 const chave = 'cartografia';
@@ -14,17 +15,33 @@ export function consultar() {
     return {revisao:0, atlas:null};
   }
   if (!diario.testUserPermission(game.user,'OBSERVER')) throw Error('Sem acesso ao Atlas.');
-  return structuredClone(diario.getFlag('atlas', chave));
+  const valor = diario.getFlag('atlas', chave);
+  if (!Number.isSafeInteger(valor.revisao) || valor.revisao<1) throw Error('Revisão inválida.');
+  conferir(valor.atlas);
+  return structuredClone(valor);
 }
 
-export async function sincronizar(dados, revisao) {
+function conferir(dados) {
   const atlas = validarAtlas(dados);
-  if (atlas.destino !== game.world.id || atlas.mundo !== 'toril') throw Error('Mundo de destino incompatível.');
+  if (atlas.destino !== game.world.id) throw Error('Mundo de destino incompatível.');
+  obterMundo(atlas.mundo);
+}
+
+let fila = Promise.resolve();
+export async function sincronizar(dados, revisao) {
+  const copia = structuredClone(dados);
+  const tarefa = fila.then(()=>gravar(copia,revisao));
+  fila = tarefa.catch(()=>{});
+  return tarefa;
+}
+
+async function gravar(atlas,revisao) {
+  conferir(atlas);
   const anterior = consultar();
   if (anterior.atlas && anterior.atlas.campanha !== atlas.campanha) throw Error('Campanha divergente.');
   if (anterior.revisao !== revisao) throw Error('Revisão desatualizada. Consulte o Atlas novamente.');
   const diario = registro();
-  if (diario && !diario.canUserModify(game.user,'update')) throw Error('Sem permissão para sincronizar.');
+  if (diario ? !diario.canUserModify(game.user,'update') : !game.user.isGM) throw Error('Sem permissão para sincronizar.');
   if (JSON.stringify(anterior.atlas) === JSON.stringify(atlas)) return anterior;
   const valor = {revisao:revisao+1, atlas};
   if (diario) await diario.setFlag('atlas', chave, valor);

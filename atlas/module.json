@@ -1,8 +1,8 @@
 {
   "id": "atlas",
   "title": "Os Peregrinos | Atlas",
-  "description": "Atlas geográfico de Toril para o mestre. Abra pela aba Cenas.",
-  "version": "0.2.0",
+  "description": "Atlas geográfico de Toril e registros da campanha. Abra pela aba Cenas.",
+  "version": "0.3.0",
   "compatibility": {
     "minimum": "13"
   },
@@ -15,5 +15,5 @@
   ],
   "url": "https://github.com/os-peregrinos/atlas",
   "manifest": "https://raw.githubusercontent.com/os-peregrinos/atlas/main/atlas/module.json",
-  "download": "https://raw.githubusercontent.com/os-peregrinos/atlas/main/pacotes/atlas-0.2.0.zip"
+  "download": "https://raw.githubusercontent.com/os-peregrinos/atlas/main/pacotes/atlas-0.3.0.zip"
 }

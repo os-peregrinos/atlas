@@ -9,11 +9,13 @@
 - O estilo e os dados de Toril vêm do projeto web durante o preparo da distribuição. O calendário ativo pertence ao Calendaria. Consultar datas históricas nunca altera o relógio.
 - O repositório da campanha é a fonte canônica. A extensão v1 associa um ID de local à sua primeira revelação no episódio indicado. Use o histórico do JSON para localizar a data na Linha do Tempo. Divergências bloqueiam a projeção. Confira a transcrição, a cronologia e o dossiê antes de fixar informações.
 - Nunca grave personagens, registros privados, credenciais ou transcrições no repositório público, no ZIP ou nos testes. Use dados fictícios para testes de unidade.
+- Registros (NPCs, itens, documentos e demais dossiês) vêm de registros.mjs e ficam só em diários do mundo: um do mestre com tudo e um por personagem, com o jogador dono da ficha como observador e acesso padrão nenhum. O jogador recebe apenas as entradas de histórico dos acontecimentos de que o personagem participou, nunca a visão geral nem o estado do mestre. Teste o filtro com dados fictícios em testes/registros.test.mjs.
+- Distâncias da campanha usam pés e milhas, nunca metros ou quilômetros. Trechos sem tempo ou distância na fonte são estimados pelas regras de viagem do D&D 5.5e e marcados como estimativa, com a base escrita.
 - Em GeoJSON use longitude antes de latitude. Geometria indeterminada é null. Menção, conhecimento anterior e visita têm significados diferentes. Não deduza trajetórias nem posições sem evidência.
 
 ## Entrega
 
-1. Valide com node --test testes/atlas.test.mjs. Teste o site e o MCP quando o contrato mudar.
+1. Valide com node --test testes/*.test.mjs. Teste o site e o MCP quando o contrato mudar.
 2. Atualize a versão e a URL de download em atlas/module.json. Execute node preparar.mjs no Windows com Node 24.
 3. Confira o manifesto na raiz do ZIP, os créditos, a lista de arquivos, a integridade do pacote e a ausência de dados da mesa. Preserve os pacotes publicados.
 4. Verifique abertura e fechamento da janela, sincronização com e sem alteração, permissões, relógio e reabertura do mundo. Diferencie testes simulados de homologação na mesa.

@@ -31,6 +31,51 @@ export function validarAtlas(atlas) {
 
 export function pontos(atlas) {
   return {type:'FeatureCollection', features:atlas.locais.filter(l=>l.geometria).map(l=>({
-    type:'Feature', geometry:l.geometria, properties:{id:l.id,nome:l.nome}
+    type:'Feature', id:l.id, geometry:l.geometria, properties:{id:l.id,nome:l.nome}
   }))};
+}
+
+export const unidades = {m:1, km:1000, ft:0.3048, mi:1609.344};
+
+export function escala(metros, unidade) {
+  const limite = metros / unidades[unidade];
+  const ordem = 10 ** Math.floor(Math.log10(limite));
+  const valor = [5,2,1].find(n=>n*ordem<=limite)*ordem;
+  return {valor, fracao:valor/limite};
+}
+
+export function percurso(vertices, raio) {
+  return vertices.slice(1).reduce((total,p,i)=>total+distancia(vertices[i],p,raio),0);
+}
+
+export function diferenca(antes, depois) {
+  const remove = [], add = [], update = [];
+  for (const [id,local] of antes) {
+    if (local.geometria && !depois.get(id)?.geometria) remove.push(id);
+  }
+  for (const [id,local] of depois) {
+    if (!local.geometria) continue;
+    const anterior = antes.get(id);
+    if (!anterior?.geometria) add.push(pontos({locais:[local]}).features[0]);
+    else if (local.nome !== anterior.nome ||
+      local.geometria.coordinates.some((n,i)=>n!==anterior.geometria.coordinates[i])) {
+      update.push({id,newGeometry:local.geometria,addOrUpdateProperties:[{key:'nome',value:local.nome}]});
+    }
+  }
+  return {remove,add,update};
+}
+
+const normalizar = texto => texto.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+export function indexar(local) {
+  return {local, nome:normalizar(local.nome), alias:normalizar(local.alias || local.nome)};
+}
+
+export function buscar(termo, indices) {
+  const chave = normalizar(termo);
+  const exatos = [], parciais = [];
+  if (chave) for (const indice of indices) for (const item of indice) {
+    if (item.nome===chave || item.alias===chave) exatos.push(item.local);
+    else if (parciais.length<8 && (item.nome.includes(chave) || item.alias.includes(chave))) parciais.push(item.local);
+  }
+  return exatos.concat(parciais).slice(0,8);
 }

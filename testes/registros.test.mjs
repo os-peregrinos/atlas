@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp, mkdir, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {projetarRegistros} from '../registros.mjs';
+
+const revelacao = (episodio, hora) => ({episodio, data:{texto:'1 de Mês de 1 CV'}, horario:{texto:hora ? hora+'h00m' : 'Desconhecido', hora}, local:'Lugar'});
+const historico = (episodio, hora, descricao) => ({revelacao:revelacao(episodio, hora), tipo:'Aparição', certeza:'Confirmado', descricao});
+const dossie = (id, titulo, historicoLista, extra = {}) => ({id, titulo, visao_geral:'Visão do mestre de '+titulo, estado_atual:{}, rumores:[], historico:historicoLista, ...extra});
+const evento = (id, titulo, hora, envolvidos) => dossie(id, titulo, [historico(1, hora, titulo)],
+  {dados_categoria:{registro_do_evento:{envolvidos:{texto:envolvidos}}}});
+
+async function montar() {
+  const raiz = await mkdtemp(join(tmpdir(), 'atlas-'));
+  const pasta = async (nome, lista) => {
+    const caminho = join(raiz, 'campanha/cronologia/arquivos-json', nome);
+    await mkdir(caminho, {recursive:true});
+    for (const d of lista) await writeFile(join(caminho, d.id+'.json'), JSON.stringify(d));
+  };
+  await pasta('Personagens dos Jogadores', [dossie('pj_a','Ana Alfa',[]), dossie('pj_b','Beto Beta',[])]);
+  await pasta('Eventos', [evento('e1','Cena um',8,'Ana Alfa, Velha Vendedora.'), evento('e2','Cena dois',9,'Beto Beta, Rei Secreto.'),
+    evento('e3','Cena futura',10,'Ana Alfa')]);
+  await pasta('NPCs', [dossie('n1','Velha Vendedora',[historico(1,8,'Vende pães'),historico(2,8,'Futuro')]), dossie('n2','Rei Secreto',[historico(1,9,'Segredo')])]);
+  await pasta('Itens', [dossie('i1','Espada',[historico(1,8,'A espada aparece')])]);
+  for (const nome of ['Documentos','Locais','Criaturas','Sociedades','Divindades','Missões','Magias','Combates']) await pasta(nome, []);
+  return raiz;
+}
+
+test('o mestre vê tudo até o episódio e cada personagem só o que presenciou',async()=>{
+  const r = await projetarRegistros(await montar(), {ateEpisodio:1});
+  assert.deepEqual(r.mestre.map(x=>x.nome).sort(), ['Espada','Rei Secreto','Velha Vendedora']);
+  const ana = r.personagens.find(p=>p.id==='pj_a'), beto = r.personagens.find(p=>p.id==='pj_b');
+  assert.deepEqual(ana.registros.map(x=>x.nome).sort(), ['Espada','Velha Vendedora']);
+  assert.deepEqual(beto.registros.map(x=>x.nome), ['Rei Secreto']);
+});
+
+test('o jogador não recebe a visão geral, o estado nem entradas de episódios posteriores',async()=>{
+  const r = await projetarRegistros(await montar(), {ateEpisodio:1});
+  const ana = r.personagens.find(p=>p.id==='pj_a');
+  assert.ok(!JSON.stringify(ana).includes('Visão do mestre'));
+  const velha = ana.registros.find(x=>x.nome==='Velha Vendedora');
+  assert.deepEqual(velha.historico.map(h=>h.descricao), ['Vende pães']);
+  assert.ok(r.mestre.every(x=>x.historico.every(h=>h.episodio<=1)));
+});
