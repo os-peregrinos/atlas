@@ -1,5 +1,6 @@
 import { atualizarFeicoes } from './camadas.js';
 import { deslocamento, PES } from './nucleo.js';
+import { controleDeTempo } from './tempo.js';
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
 import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
@@ -19,17 +20,15 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   const quadro = raiz.querySelector('.quadro');
   const barra = criar('div', 'linha-tempo');
   barra.hidden = true;
-  const jogar = criar('button', 'jogar', '▶'); jogar.type = 'button'; jogar.title = 'Reproduzir os trajetos';
-  const regua = criar('input'); regua.type = 'range'; regua.step = '1'; regua.setAttribute('aria-label', 'Hora do episódio');
-  const relogio = criar('time', 'relogio');
+  const controle = controleDeTempo({rotulo: 'Hora do episódio'});
+  const {faixa: regua, saida: relogio} = controle;
   const agora = criar('p', 'agora');
   const legenda = criar('div', 'legenda');
-  const cima = criar('div', 'linha-tempo-cima'); cima.append(jogar, relogio, regua);
-  barra.append(cima, agora, legenda);
+  barra.append(controle.raiz, agora, legenda);
   quadro.append(barra);
   const popup = criar('div', 'ficha-info'); popup.hidden = true; quadro.append(popup);
 
-  let visao = null, mapaAtual = null, tempo = 0, ocultos = new Set(), cronometro = null;
+  let visao = null, tempo = 0, ocultos = new Set();
   const alvos = ['silhuetas-vila', 'clareiras-vila'];
   let pronto = false, todas = [], contagem = -1, pendente = null, semNevoa = false;
 
@@ -150,22 +149,11 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     }
   }
 
-  function parar() { clearInterval(cronometro); cronometro = null; jogar.textContent = '▶'; }
-  jogar.onclick = () => {
-    if (cronometro) return parar();
-    if (tempo >= visao.mapa.fim) tempo = visao.mapa.inicio;
-    jogar.textContent = '⏸';
-    cronometro = setInterval(() => {
-      tempo = Math.min(visao.mapa.fim, tempo + 1);
-      regua.value = tempo; desenharTempo();
-      if (tempo >= visao.mapa.fim) parar();
-    }, 110);
-  };
-  regua.oninput = () => { tempo = Number(regua.value); desenharTempo(); };
+  regua.addEventListener('input', () => { tempo = Number(regua.value); desenharTempo(); });
 
   return {
     definir(nova, voar = true) {
-      parar();
+      controle.parar();
       const manter = !voar && nova?.diario===visao?.diario;
       if (!manter) { ocultos.clear(); semNevoa=false; }
       visao = nova;
@@ -188,6 +176,6 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
         mapa.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], {padding: 80, maxZoom: 15, duration: 600});
       }
     },
-    liberar() { parar(); clearTimeout(pendente); barra.remove(); popup.remove(); }
+    liberar() { controle.liberar(); clearTimeout(pendente); barra.remove(); popup.remove(); }
   };
 }

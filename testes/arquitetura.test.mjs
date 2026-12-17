@@ -67,3 +67,10 @@ test('o pacote distribuído é um ZIP de verdade, tem a versão do manifesto e n
     assert.ok(!fontes.some(([, t]) => t.includes(proibido)), 'dado da mesa no código: ' + proibido);
   }
 });
+
+test('a reprodução do tempo existe uma só vez, em tempo.js, e as duas projeções a usam', () => {
+  assert.deepEqual(fontes.filter(([, t]) => /setInterval\(/.test(t)).map(([n]) => n), ['tempo.js']);
+  for (const nome of ['viagens.js', 'campanha-mapa.js']) {
+    assert.match(fontes.find(([n]) => n === nome)[1], /controleDeTempo\(/, nome + ' deve usar o controle compartilhado');
+  }
+});

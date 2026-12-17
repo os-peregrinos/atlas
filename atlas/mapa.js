@@ -87,7 +87,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
     try { localStorage.setItem(chave, JSON.stringify(preferencias)); } catch {}
   }
   const visiveis = preferencias.camadas ??= {};
-  let projetarEntidades, sequencia, mapa, observador, detalhe, atualizar, selecionado, base, campanha = [], locais = new Map();
+  let projetarEntidades, sequencia, viagensAtivas, mapa, observador, detalhe, atualizar, selecionado, base, campanha = [], locais = new Map();
   function falha(erro) {
     if (signal.aborted) return;
     estado.textContent = 'Falha na cartografia. Confira os dados e o suporte a WebGL.';
@@ -135,7 +135,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
     if (signal.aborted) return;
     const porNome = new Map(indiceBase.map(item=>[item.local.nome,item]));
     const {limites} = mundo;
-    const viagens = integracao.viagens ? prepararViagens(raiz,integracao.viagens,dados,integracao) : null;
+    const viagens = viagensAtivas = integracao.viagens ? prepararViagens(raiz,integracao.viagens,dados,integracao) : null;
     if (!viagens) for (const camada of estilo.layers) {
       if (mundo.cidades.includes(camada.id)) camada.filter = ['==',['get','tipo'],'cidade'];
     }
@@ -310,6 +310,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
   return ()=>{
     controle.abort();
     sequencia?.liberar();
+    viagensAtivas?.liberar();
     observador?.disconnect();
     detalhe?.remove();
     mapa?.remove();

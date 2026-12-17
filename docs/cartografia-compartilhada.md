@@ -13,6 +13,7 @@ O estilo de Toril define as fontes, os filtros e a ordem das camadas. A função
 - camera.js: a única construção do mapa. camadas.js: atualização diferencial das feições e visibilidade.
 - arte.js: vocabulário de formas (silhuetas, copas, faixas de via). geografia.js: calibração e projeção das pranchas sobre Toril.
 - mapa.js: o único renderizador e a interface. viagens.js, campanha-mapa.js e trajetos.js apenas alimentam as fontes do estilo.
+- tempo.js: o único controle de tempo (reproduzir, régua e leitura). A campanha principal usa minutos contínuos e as viagens usam os passos do diário; cada projeção define o significado do valor.
 - modulo.js, persistencia.js, registros.js e calendario.js: adaptador do Foundry. web.js: adaptador do Web.
 
 O teste testes/arquitetura.test.mjs falha se um adaptador criar mapa, camada, fonte ou estilo próprios, se a matemática voltar a se duplicar ou se o pacote não for um ZIP válido só da versão atual.

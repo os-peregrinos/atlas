@@ -1,4 +1,5 @@
 import { dessarin } from './dessarin.js';
+import { controleDeTempo } from './tempo.js';
 import { atualizarFeicoes, definirVisibilidade } from './camadas.js';
 import { pontoDeAcampamento } from './coordenadas.js';
 import { caminho, colecao, lugar, metrosEmToril, projetarPrancha, vincularToril } from './geografia.js';
@@ -14,12 +15,15 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
     <label>Trajetória de <select data-personagem><option value="">Todos</option></select></label>
           <p class="atlas-leitura" data-origem></p>
       <div class="atlas-controles"><strong>Linha do tempo</strong><div class="atlas-acoes-tempo"><button type="button" data-inicio-rota hidden>Partida</button><button type="button" data-ver-rota>Ver rota</button><button type="button" data-agora>Agora</button></div></div>
-      <input type="range" min="0" max="0" value="0" step="1" data-tempo aria-label="Momento da viagem" />
-      <output data-data aria-live="polite"></output><p class="atlas-leitura" data-soma></p>
+      <div data-controle-tempo></div><p class="atlas-leitura" data-soma></p>
       <div class="atlas-detalhe" data-detalhe aria-live="polite"></div>
       <div class="atlas-posicoes-locais" data-posicoes-locais aria-label="Posições nas grades locais" hidden></div>
       <ol class="atlas-etapas" data-etapas aria-label="Passos até o momento selecionado"></ol>
   `;
+    const tempo = controleDeTempo({rotulo: 'Momento da viagem', intervalo: 900});
+    tempo.faixa.dataset.tempo = '';
+    tempo.saida.dataset.data = '';
+    painel.querySelector('[data-controle-tempo]').replaceWith(tempo.raiz);
     raiz.append(painel);
     raiz.querySelector('.navegacao').insertAdjacentHTML('beforeend', '<button data-acao="vale">Região</button><button data-acao="grupo">Grupo</button><button data-acao="vila">Vila</button>');
     const q = (s)=>raiz.querySelector(s);
@@ -47,6 +51,7 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
     };
     return {
         inicio,
+        liberar: tempo.liberar,
         conectar (mapa, popup, camera) {
             const realcarLocal = (numero = 0)=>mapa.setFilter('contorno-local-em-foco', [
                     '==',

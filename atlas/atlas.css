@@ -76,10 +76,6 @@
 
 /* Camada da campanha: barra de tempo, fichas e painel do local */
 .peregrinos-atlas .linha-tempo { position:absolute; left:50%; transform:translateX(-50%); bottom:34px; width:min(720px,calc(100% - 140px)); z-index:5; padding:8px 12px 10px; background:linear-gradient(#1b3a42f2,#10282ff2); border:1px solid #ac986a; border-radius:8px; box-shadow:0 6px 20px #0008; }
-.peregrinos-atlas .linha-tempo-cima { display:flex; align-items:center; gap:10px; }
-.peregrinos-atlas .linha-tempo input[type=range] { flex:1; accent-color:#e5c487; height:6px; padding:0; }
-.peregrinos-atlas .linha-tempo .jogar { width:34px; height:34px; border-radius:50%; background:#e5c487; color:#10282f; border:0; font-size:14px; cursor:pointer; }
-.peregrinos-atlas .linha-tempo .relogio { min-width:230px; font:bold 14px Georgia,serif; color:#e5c487; }
 .peregrinos-atlas .linha-tempo .agora { margin:6px 2px 4px; font-size:13px; color:#fff6e1; min-height:18px; }
 .peregrinos-atlas .legenda { display:flex; flex-wrap:wrap; gap:6px; }
 .peregrinos-atlas .legenda button { width:auto; height:auto; padding:3px 10px; border-radius:999px; border:1px solid var(--cor,#887751); background:#142d33; color:#fff6e1; font:12px system-ui; cursor:pointer; box-shadow:inset 3px 0 0 var(--cor,#887751); }
@@ -95,8 +91,16 @@
 .peregrinos-atlas .registros .fechar { position:absolute; top:6px; right:8px; width:28px; height:28px; padding:0; border-radius:50%; font-size:18px; line-height:1; }
 @container (max-width:900px) {
   .peregrinos-atlas .linha-tempo { width:calc(100% - 20px); bottom:28px; }
-  .peregrinos-atlas .linha-tempo .relogio { min-width:0; font-size:12px; }
+  .peregrinos-atlas .controle-tempo .relogio { min-width:0; font-size:12px; }
 }
+/* Controle de tempo compartilhado (tempo.js) */
+.peregrinos-atlas .controle-tempo { display:flex; align-items:center; gap:10px; }
+.peregrinos-atlas .controle-tempo input[type=range] { flex:1; width:auto; accent-color:#e5c487; height:6px; padding:0; }
+.peregrinos-atlas .controle-tempo .jogar { flex:none; width:34px; height:34px; padding:0; border-radius:50%; background:#e5c487; color:#10282f; border:0; font-size:14px; cursor:pointer; }
+.peregrinos-atlas .controle-tempo .relogio { min-width:230px; background:none; padding:0; font:bold 14px Georgia,serif; color:#e5c487; }
+.peregrinos-atlas .atlas-tempo .controle-tempo { flex-wrap:wrap; }
+.peregrinos-atlas .atlas-tempo .controle-tempo .relogio { flex:1; min-width:0; font-size:13px; }
+.peregrinos-atlas .atlas-tempo .controle-tempo input[type=range] { flex-basis:100%; }
 .peregrinos-atlas .atlas-tempo { padding:10px 15px; max-height:26%; overflow:auto; background:#152e36; color:#f4ead2; font-size:14px; }
 .peregrinos-atlas .atlas-tempo :is(label,.atlas-controles,.atlas-acoes-tempo) { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .peregrinos-atlas .atlas-tempo :is(select,button) { padding:5px 9px; background:#24434a; border:1px solid #557073; color:#fff6e1; border-radius:4px; }
@@ -122,8 +126,8 @@
 }
 @container(max-width:560px) {
   .peregrinos-atlas .linha-tempo { width:calc(100% - 45px); bottom:55px; }
-  .peregrinos-atlas .linha-tempo-cima { flex-wrap:wrap; }
-  .peregrinos-atlas .linha-tempo input[type=range] { flex-basis:100%; }
+  .peregrinos-atlas .controle-tempo { flex-wrap:wrap; }
+  .peregrinos-atlas .controle-tempo input[type=range] { flex-basis:100%; }
   .peregrinos-atlas .navegacao button { padding:4px 7px; }
 }
 .peregrinos-atlas .maplibregl-ctrl-attrib-inner { font:11px system-ui; }
