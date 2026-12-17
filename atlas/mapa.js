@@ -1,3 +1,4 @@
+import { definirVisibilidade } from './camadas.js';
 import { criarMapa } from './camera.js';
 import { buscar, diferenca, indexar, pontos, validarAtlas } from './nucleo.js';
 import { toril } from './mundos.js';
@@ -107,7 +108,7 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
       const caixa = document.createElement('input');
       caixa.type = 'checkbox';
       caixa.checked = visiveis[nome]!==false;
-      const aplicar = ()=>existentes.forEach(id=>mapa.setLayoutProperty(id,'visibility',caixa.checked?'visible':'none'));
+      const aplicar = ()=>definirVisibilidade(mapa, existentes, caixa.checked);
       if (!caixa.checked) aplicar();
       caixa.onchange = ()=>{ visiveis[nome]=caixa.checked; aplicar(); salvar(); };
       linha.append(caixa,nome);
