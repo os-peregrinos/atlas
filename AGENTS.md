@@ -2,6 +2,8 @@
 
 ## Responsabilidades
 
+- Apenas mudanças estruturais ou funcionais justificam uma nova versão do módulo. Novos lugares, posições, informações e correções dentro do contrato vigente são dados da campanha. Propague essas mudanças em tempo real sem recompilar, reinstalar ou reiniciar o Atlas. Preserve a última versão válida quando a fonte estiver inconsistente.
+
 - Escreva em português brasileiro. Preserve identificadores de APIs externas, GeoJSON e arquivos exigidos pelo Foundry.
 - Mantenha a matemática e a validação em atlas/nucleo.js sem depender de DOM, Foundry, Toril ou D&D. O renderizador compartilhado fica em atlas/mapa.js. A integração da mesa fica em modulo.js e persistencia.js.
 - O estilo e os dados de Toril vêm do projeto web durante o preparo da distribuição. O calendário ativo pertence ao Calendaria. Consultar datas históricas nunca altera o relógio.

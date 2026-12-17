@@ -34,6 +34,11 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
   const [inicio, mundo] = raiz.querySelectorAll('header button');
   const controle = new AbortController();
   let mapa, observador;
+  let atualizarLocais;
+  raiz.addEventListener('atlas:atualizar', evento => {
+    atlas = evento.detail;
+    atualizarLocais?.();
+  }, {signal:controle.signal});
   function falha(erro) {
     if (controle.signal.aborted) return;
     aviso.textContent = 'Falha ao carregar o atlas. Confira os arquivos do módulo e o suporte a WebGL.';
@@ -62,17 +67,27 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
       const registros = document.createElement('div');
       registros.className = 'locais-campanha';
       palco.after(registros);
-      for (const local of atlas.locais) {
-        const botao = document.createElement('button');
-        botao.type = 'button';
-        botao.textContent = local.nome + (local.geometria ? '' : ' · sem posição');
-        botao.onclick = () => selecionar(local);
-        registros.append(botao);
-        const indice = lugares.findIndex(l => l.nome === local.nome);
-        const item = {...local,alias:lugares[indice]?.alias ?? local.nome};
-        if (indice < 0) lugares.push(item);
-        else lugares[indice] = item;
-      }
+      const base = [...lugares];
+      atualizarLocais = () => {
+        registros.replaceChildren();
+        lista.replaceChildren();
+        detalhe.remove();
+        aviso.textContent = '';
+        lugares.splice(0,lugares.length,...base);
+        for (const local of atlas.locais) {
+          const botao = document.createElement('button');
+          botao.type = 'button';
+          botao.textContent = local.nome + (local.geometria ? '' : ' · sem posição');
+          botao.onclick = () => selecionar(local);
+          registros.append(botao);
+          const indice = lugares.findIndex(l => l.nome === local.nome);
+          const item = {...local,alias:lugares[indice]?.alias ?? local.nome};
+          if (indice < 0) lugares.push(item);
+          else lugares[indice] = item;
+        }
+        mapa.getSource('campanha')?.setData(pontos(atlas));
+      };
+      atualizarLocais();
       mapa.once('load', () => {
         mapa.addSource('campanha',{type:'geojson',data:pontos(atlas)});
         mapa.addLayer({id:'locais-campanha',source:'campanha',type:'circle',

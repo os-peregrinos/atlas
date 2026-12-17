@@ -24,6 +24,10 @@ O primeiro registro é criado pelo mestre no diário **Atlas · Cartografia**. A
 
 A API do módulo expõe `consultar()` e `sincronizar(dados, revisao)`. A revisão rejeita cópias desatualizadas, sem garantir uma transação entre duas sessões simultâneas. Evite duas importações simultâneas. A integração não escreve no repositório da campanha.
 
+## Conteúdo ao vivo
+
+Novos locais e alterações de informações dentro do contrato vigente não exigem atualizar o módulo. O serviço local usa acompanhar.mjs para acompanhar o atlas, os dossiês e a Linha do Tempo. O site recebe as projeções válidas e o MCP pode sincronizá-las com o diário do mundo quando o acompanhamento estiver autorizado e ativo. A importação manual continua disponível para uso sem a conexão.
+
 ## Desenvolvimento
 
 Para testar sem o projeto web, extraia o conteúdo de dados do ZIP dentro de atlas/dados e sirva a pasta atlas por HTTP. Abra previa.html. Para atualizar a base, use Node 24 no Windows com o projeto os-peregrinos-web ao lado deste repositório e suas dependências instaladas. Atualize a versão e a URL de download no manifesto antes de gerar um novo pacote com `node preparar.mjs`.
