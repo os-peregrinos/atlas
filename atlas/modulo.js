@@ -1,4 +1,5 @@
 import { montarAtlas } from './atlas.js';
+import { consultar, sincronizar } from './persistencia.js';
 
 function acompanharCalendario(secao) {
   if (!game.modules.get('calendaria')?.active) return;
@@ -34,7 +35,28 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   _replaceHTML(secao, conteudo) {
     this.liberar?.();
     conteudo.replaceChildren(secao);
-    const liberarMapa = montarAtlas(secao);
+    const {atlas,revisao} = consultar();
+    const liberarMapa = montarAtlas(secao, atlas);
+    const arquivo = document.createElement('input');
+    arquivo.type = 'file';
+    arquivo.accept = '.json';
+    const importar = document.createElement('button');
+    importar.type = 'button';
+    importar.textContent = 'Importar';
+    importar.title = 'Importar cartografia da campanha';
+    importar.onclick = () => arquivo.click();
+    arquivo.onchange = async () => {
+      try {
+        if (!arquivo.files.length) return;
+        const dados = JSON.parse(await arquivo.files[0].text());
+        if (!confirm('Aplicar '+dados.locais.length+' locais de '+dados.campanha+' sobre a revisão '+revisao+'?')) return;
+        const salvo = await sincronizar(dados,revisao);
+        ui.notifications.info('Atlas sincronizado. Revisão '+salvo.revisao);
+      } catch (erro) {
+        ui.notifications.error(erro.message);
+      } finally { arquivo.value = ''; }
+    };
+    secao.querySelector('header').append(importar);
     const liberarCalendario = acompanharCalendario(secao);
     this.liberar = () => {
       liberarCalendario?.();
@@ -56,7 +78,7 @@ function abrir() {
 }
 
 Hooks.once('init', () => {
-  game.modules.get('atlas').api = { abrir };
+  game.modules.get('atlas').api = { abrir, consultar, sincronizar };
   game.keybindings.register('atlas', 'abrir', {
     name: 'Abrir o Atlas',
     restricted: true,
@@ -64,6 +86,12 @@ Hooks.once('init', () => {
     onDown: () => { abrir(); return true; }
   });
 });
+
+for (const evento of ['createJournalEntry','updateJournalEntry','deleteJournalEntry']) {
+  Hooks.on(evento, diario => {
+    if (janela?.rendered && diario.getFlag('atlas','cartografia')) janela.render();
+  });
+}
 
 Hooks.on('renderSceneDirectory', (_, elemento) => {
   if (!game.user.isGM) return;

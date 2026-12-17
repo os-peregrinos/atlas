@@ -1,6 +1,6 @@
 #atlas .window-content { padding:0; overflow:hidden; container-type:inline-size; }
 .peregrinos-atlas time { color:#f4d8a0; font: 14px system-ui; font-variant-numeric:tabular-nums; }
-@container (max-width:680px) {
+@container (max-width:800px) {
   .peregrinos-atlas header { flex-wrap:wrap; }
   .peregrinos-atlas time { width:100%; text-align:center; }
 }
@@ -18,5 +18,7 @@
 .peregrinos-atlas .maplibregl-ctrl button { min-height:0; padding:0; border:0; }
 .peregrinos-atlas .maplibregl-popup-content { padding:12px 28px 12px 14px; font:bold 16px Georgia,serif; background:#fff4d6; }
 .peregrinos-atlas .maplibregl-popup-close-button { width:22px; color:#28231c; }
-.peregrinos-atlas output:not(:empty) { position:absolute; bottom:28px; left:12px; background:#152e36; padding:8px; }
+.peregrinos-atlas output:not(:empty) { background:#152e36; padding:8px 14px; }
+.peregrinos-atlas .locais-campanha { display:flex; overflow-x:auto; gap:8px; background:#152e36; padding:8px; }
+.peregrinos-atlas .locais-campanha button { flex:none; width:auto; color:#fff6e1; background:#24434a; border:1px solid #557073; padding:6px 10px; }
 @media(max-width:550px) { .peregrinos-atlas strong { display:none; } }

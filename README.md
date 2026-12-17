@@ -1,6 +1,6 @@
 # Os Peregrinos | Atlas
 
-Atlas para o Foundry VTT. O primeiro mapa é Toril, com 1.401 localidades, busca e navegação a partir de Hillsfar. A versão 0.1.1 é experimental e ainda precisa de validação no Foundry 13 ou superior.
+Atlas para o Foundry VTT. O primeiro mapa é Toril, com 1.401 localidades, busca e navegação a partir de Hillsfar. A versão 0.2.0 é experimental e ainda precisa de validação no Foundry 13 ou superior.
 
 Quando o Calendaria está ativo, o cabeçalho acompanha a data e a hora do mundo. O Atlas não altera o relógio nem importa notas.
 
@@ -14,13 +14,21 @@ https://raw.githubusercontent.com/os-peregrinos/atlas/main/atlas/module.json
 
 Ative o módulo no mundo. Como mestre, abra Atlas na aba Cenas ou use Alt + T. A macro de script equivalente é `game.modules.get("atlas").api.abrir()`.
 
-Para instalação manual, extraia [atlas-0.1.1.zip](pacotes/atlas-0.1.1.zip) em `Data/modules/atlas`. O arquivo `module.json` deve ficar diretamente nessa pasta.
+Para instalação manual, extraia [atlas-0.2.0.zip](pacotes/atlas-0.2.0.zip) em `Data/modules/atlas`. O arquivo `module.json` deve ficar diretamente nessa pasta.
+
+## Sincronização inicial
+
+No site, abra o Atlas da campanha e escolha **Exportar para o Foundry**. Na janela do módulo, clique em **Importar** e selecione o JSON. Confira o nome da campanha e a quantidade de locais. A importação substitui a cópia operacional inteira. Uma posição indeterminada aparece na lista sem criar um marcador.
+
+O primeiro registro é criado pelo mestre no diário **Atlas · Cartografia**. A interface de mestre e a API usam o mesmo registro. Se necessário, dê à conta de integração acesso de observador somente nesse diário para consultar ou de proprietário para atualizar. Mantenha o acesso padrão desativado.
+
+A API do módulo expõe `consultar()` e `sincronizar(dados, revisao)`. A revisão rejeita cópias desatualizadas, sem garantir uma transação entre duas sessões simultâneas. Evite duas importações simultâneas. A integração não escreve no repositório da campanha.
 
 ## Desenvolvimento
 
 Para testar sem o projeto web, extraia o conteúdo de dados do ZIP dentro de atlas/dados e sirva a pasta atlas por HTTP. Abra previa.html. Para atualizar a base, use Node 24 no Windows com o projeto os-peregrinos-web ao lado deste repositório e suas dependências instaladas. Atualize a versão e a URL de download no manifesto antes de gerar um novo pacote com `node preparar.mjs`.
 
-A cartografia é pública. Não inclua dados privados da campanha nos arquivos distribuídos. Esta versão não grava no mundo.
+A cartografia é pública. Não inclua dados privados da campanha nos arquivos distribuídos. O registro operacional fica em um diário do mundo com acesso padrão desativado.
 
 ## Créditos
 
