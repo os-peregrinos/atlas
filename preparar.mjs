@@ -27,7 +27,7 @@ const nome = process.argv.includes('--previa') ? 'atlas-previa.zip' : 'pacotes/a
 if (!process.argv.includes('--previa') && existsSync(nome)) throw Error('Pacote já existente. Incremente a versão após homologar ou use --previa.');
 const fontes = ['atlas.css','atlas.js','modulo.js','nucleo.js','mapa.js','camera.js','camadas.js',
   'persistencia.js','registros.js','campanha-mapa.js','trajetos.js','arte.js','calendario.js','ferramentas.js',
-  'mundos.js','dessarin.js','estilo.js','geografia.js','coordenadas.js','viagens.js','contrato.js'];
+  'mundos.js','croqui.js','dessarin.js','estilo.js','geografia.js','coordenadas.js','viagens.js','contrato.js'];
 const recursos = ['fontes','indice.json','superficie.geojson','licenca-maplibre.txt','mapa.css','maplibre-gl.js','maplibre-gl-worker.js'];
 const previa = process.argv.includes('--previa');
 const pasta = previa ? 'node_modules/.previa-atlas' : 'atlas';

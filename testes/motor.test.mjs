@@ -1,3 +1,4 @@
+import { desenharCroqui } from '../atlas/croqui.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -69,4 +70,11 @@ test('um diário de mestre nunca integra a projeção do jogador',()=>{
 test('a busca aceita múltiplos nomes sem confundir acentos',()=>{
   const item=indexar({nome:'Estação',aliases:['Porto','Praça']});
   assert.equal(buscar('praca',[[item]])[0].nome,'Estação');
+});
+
+test('o croqui só projeta a simbologia autorizada e nunca interpola texto da campanha',()=>{
+  const desenho=desenharCroqui([{tipo:'encosta',rotulo:'<script>'}]);
+  assert.equal(desenho.includes('<script>'),false);
+  assert.equal(desenho.includes('fogueira'),false);
+  assert.throws(()=>desenharCroqui([{tipo:'constructor'}]));
 });
