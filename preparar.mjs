@@ -1,5 +1,4 @@
 import { mkdirSync, copyFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 process.chdir(dirname(fileURLToPath(import.meta.url)));
@@ -20,8 +19,7 @@ copyFileSync(biblioteca+'/dist/maplibre-gl.css', destino+'/mapa.css');
 for (const nome of ['maplibre-gl','maplibre-gl-worker']) {
   copyFileSync(biblioteca+'/dist/'+nome+'.mjs', destino+'/'+nome+'.js');
 }
-const estilo = ler(web+'/src/lib/jogos/toril-estilo.ts');
-gravar('estilo.js',stripTypeScriptTypes(estilo));
+copyFileSync('atlas/estilo.js', destino+'/estilo.js');
 console.log(snapshot, lugares.length, 'localidades');
 
 // A arte da campanha tem de coincidir com a da aventura solo: confere a origem no projeto web.
