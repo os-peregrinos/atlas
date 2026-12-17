@@ -63,12 +63,6 @@ export function graduarDetalhes(estilo) {
 export function montarPavimentos(raiz,mapa,origem) {
   const seletor = raiz.querySelector('.pavimento');
   let cena;
-  mapa.addSource('entidades',{type:'geojson',data:{type:'FeatureCollection',features:[]},tolerance:0,maxzoom:22});
-  for (const [geometria,type,paint] of [
-    ['Polygon','fill',{'fill-color':['match',['get','tipo'],['lago','rio','lagoa','riacho'],'#76a1a6',['bosque','floresta','vegetacao'],'#88a273',['caverna','cripta','masmorra'],'#afa28e',['edificacao','casa','templo','torre'],'#b67f5d','#c9ae80'],'fill-opacity':0.75,'fill-outline-color':'#493f36'}],
-    ['LineString','line',{'line-color':['match',['get','tipo'],['rio','riacho'],'#62979c',['estrada','trilha'],'#aa825c','janela','#9ec9cd','porta','#955833','#503d31'],'line-width':['interpolate',['linear'],['zoom'],12,1,21,4]}],
-    ['Point','circle',{'circle-color':'#923e25','circle-radius':5,'circle-stroke-color':'#fff3d2','circle-stroke-width':1}]
-  ]) mapa.addLayer({id:'entidades-'+type,type,source:'entidades',filter:['==',['geometry-type'],geometria],paint});
   function exibir(){
     atualizarFeicoes(mapa,'entidades',{type:'FeatureCollection',features:cena.dados.features.filter(f=>
       f.geometry && (f.properties.pavimento ?? 0)===Number(seletor.value))});

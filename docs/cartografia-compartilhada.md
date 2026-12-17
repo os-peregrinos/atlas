@@ -6,6 +6,17 @@ O adaptador do Foundry carrega MapLibre do pacote. O adaptador Web carrega a mes
 
 O estilo de Toril define as fontes, os filtros e a ordem das camadas. A função graduarDetalhes interpola opacidades a partir dos limites de zoom. O MapLibre recorta a geometria. O traçado de referência, as linhas de aproximação, as plantas e as silhuetas documentadas têm precisões diferentes. O motor mantém as posições desconhecidas sem marcador. A distância exibida na régua é esférica, em pés ou milhas. A distância narrativa continua sendo a registrada na fonte.
 
+## Responsabilidades dos arquivos
+
+- nucleo.js: matemática pura (PES, RAD, distância, deslocamento, planoLocal), validação e busca.
+- estilo.js: o único catálogo de fontes e camadas. Nenhum outro arquivo chama addSource ou addLayer.
+- camera.js: a única construção do mapa. camadas.js: atualização diferencial das feições e visibilidade.
+- arte.js: vocabulário de formas (silhuetas, copas, faixas de via). geografia.js: calibração e projeção das pranchas sobre Toril.
+- mapa.js: o único renderizador e a interface. viagens.js, campanha-mapa.js e trajetos.js apenas alimentam as fontes do estilo.
+- modulo.js, persistencia.js, registros.js e calendario.js: adaptador do Foundry. web.js: adaptador do Web.
+
+O teste testes/arquitetura.test.mjs falha se um adaptador criar mapa, camada, fonte ou estilo próprios, se a matemática voltar a se duplicar ou se o pacote não for um ZIP válido só da versão atual.
+
 ## Entrada do motor
 
 - O segundo argumento identifica a campanha e a perspectiva. O mundo padrão é Toril. As preferências ficam no navegador, separadas por campanha e usuário ou ponto de vista.

@@ -1,4 +1,5 @@
 import { atualizarFeicoes } from './camadas.js';
+import { deslocamento, PES } from './nucleo.js';
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
 import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
@@ -115,8 +116,8 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     const leque = (id, ponto) => {
       const lote = grupos.get(ponto.map(n => n.toFixed(5)).join());
       if (lote.length < 2) return ponto;
-      const ang = (lote.indexOf(id) / lote.length) * 2 * Math.PI, d = 6;
-      return [ponto[0] + Math.cos(ang) * d / (raio * Math.cos(ponto[1] * Math.PI / 180) * Math.PI / 180), ponto[1] + Math.sin(ang) * d / (raio * Math.PI / 180)];
+      const ang = (lote.indexOf(id) / lote.length) * 2 * Math.PI, d = 20 * PES;
+      return deslocamento(ponto, Math.cos(ang) * d, Math.sin(ang) * d, raio);
     };
     atualizarFeicoes(mapa, 'personagens', colecao([...posicoes].filter(([id]) => !ocultos.has(id)).map(([id, p]) => ({
       type: 'Feature', geometry: {type: 'Point', coordinates: leque(id, p.ponto)},

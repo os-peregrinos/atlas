@@ -19,6 +19,9 @@ export function estiloDeToril(base) {
       passos:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       lacunas:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       personagens:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
+      campanha:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
+      entidades:{type:'geojson',tolerance:0,maxzoom:22,data:{type:'FeatureCollection',features:[]}},
+      medicao:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
     },
     layers:[
       {id:'mar',type:'background',paint:{'background-color':'#345969'}},
@@ -157,6 +160,17 @@ export function estiloDeToril(base) {
       {id:'grupo-nomes',type:'symbol',source:'personagens',minzoom:9,
         layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':1.1,'symbol-sort-key':-4},
         paint:{'text-color':'#3a261b','text-halo-color':'#fff4d3','text-halo-width':1.8}},
+      {id:'locais-campanha',source:'campanha',type:'circle',
+        paint:{'circle-radius':['interpolate',['linear'],['zoom'],2,3,9,6],'circle-color':'#953d24','circle-stroke-color':'#fff2cb','circle-stroke-width':2}},
+      {id:'entidades-fill',type:'fill',source:'entidades',filter:['==',['geometry-type'],'Polygon'],
+        paint:{'fill-color':['match',['get','tipo'],['lago','rio','lagoa','riacho'],'#76a1a6',['bosque','floresta','vegetacao'],'#88a273',['caverna','cripta','masmorra'],'#afa28e',['edificacao','casa','templo','torre'],'#b67f5d','#c9ae80'],'fill-opacity':0.75,'fill-outline-color':'#493f36'}},
+      {id:'entidades-line',type:'line',source:'entidades',filter:['==',['geometry-type'],'LineString'],
+        paint:{'line-color':['match',['get','tipo'],['rio','riacho'],'#62979c',['estrada','trilha'],'#aa825c','janela','#9ec9cd','porta','#955833','#503d31'],'line-width':['interpolate',['linear'],['zoom'],12,1,21,4]}},
+      {id:'entidades-circle',type:'circle',source:'entidades',filter:['==',['geometry-type'],'Point'],
+        paint:{'circle-color':'#923e25','circle-radius':5,'circle-stroke-color':'#fff3d2','circle-stroke-width':1}},
+      {id:'linha-medida',type:'line',source:'medicao',paint:{'line-color':'#792914','line-width':3,'line-dasharray':[3,1]}},
+      {id:'vertices-medida',type:'circle',source:'medicao',filter:['==',['geometry-type'],'Point'],
+        paint:{'circle-radius':4,'circle-color':'#fff2c6','circle-stroke-color':'#792914','circle-stroke-width':2}},
     ],
   };
 }

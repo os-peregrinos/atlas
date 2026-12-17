@@ -7,7 +7,7 @@ function hora(valor) {
   return [Math.floor(minutos/60)%24,minutos%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
 
-export function resumoCalendario(api) {
+function resumoCalendario(api) {
   const data = api?.formatDate(null,'DD MMMM YYYY');
   if (!data) return null;
   const tempo = api.getCurrentWeather?.();

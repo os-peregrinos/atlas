@@ -83,10 +83,6 @@ export function ferramentas(raiz, mapa, mundo, preferencias, salvar, sinal) {
   mapa.on('resize',graduar);
   graduar();
   mapa.once('load',()=>{
-    mapa.addSource('medicao',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-    mapa.addLayer({id:'linha-medida',source:'medicao',type:'line',paint:{'line-color':'#792914','line-width':3,'line-dasharray':[3,1]}});
-    mapa.addLayer({id:'vertices-medida',source:'medicao',type:'circle',filter:['==',['geometry-type'],'Point'],
-      paint:{'circle-radius':4,'circle-color':'#fff2c6','circle-stroke-color':'#792914','circle-stroke-width':2}});
     medir.disabled = false;
   });
   function desenhar() {

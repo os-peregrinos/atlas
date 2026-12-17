@@ -1,3 +1,4 @@
+import { toril } from './atlas/mundos.js';
 import {readFile, readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 
@@ -24,7 +25,6 @@ async function lerPasta(raiz, pasta) {
 
 import { CORES_ATLAS as cores, itensDoMapa } from './atlas/arte.js';
 import { revelacoes } from './atlas/trajetos.js';
-const RAIO_TORIL = 6396666;
 const minutos = hora => { const [h, m] = String(hora).split(':').map(Number); return h*60+(m||0); };
 
 // Lê as rotas dos episódios até o limite. Cada arquivo epNN.json traz pontos, trechos e cartografia;
@@ -68,7 +68,7 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     const vistos = trechos.map(t => ({...t, inicio:minutos(t.inicio.momento.hora), fim:minutos(t.fim.momento.hora)}));
     const manter = (lista, chave) => {
       const itens = itensDoMapa({areas:[], linhas:[], arvores:[], [chave]:lista});
-      const quando = revelacoes(itens, vistos, rotas.visao_pes, RAIO_TORIL);
+      const quando = revelacoes(itens, vistos, rotas.visao_pes, toril.raio);
       return lista.filter((x, i) => !doCenario(x) && chave !== 'arvores' || quando[i] < Infinity);
     };
     areas = manter(areas, 'areas'); linhas = manter(linhas, 'linhas'); arvores = manter(arvores, 'arvores');

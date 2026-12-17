@@ -1,8 +1,5 @@
 // Funções puras dos trajetos da campanha: sem DOM nem Foundry. Distâncias em pés e milhas.
-import { distancia } from './nucleo.js';
-
-const PES = 0.3048;
-export const pesPorMilha = 5280;
+import { distancia, planoLocal, PES, PES_POR_MILHA } from './nucleo.js';
 
 export function comprimento(caminho, raio) {
   return caminho.slice(1).reduce((total, p, i) => total + distancia(caminho[i], p, raio), 0);
@@ -55,18 +52,15 @@ export function horaTexto(minutos) {
 
 export function distanciaTexto(pes) {
   if (pes < 1000) return Math.round(pes).toLocaleString('pt-BR') + ' pés';
-  const milhas = pes / pesPorMilha;
+  const milhas = pes / PES_POR_MILHA;
   return milhas.toLocaleString('pt-BR', {maximumFractionDigits: milhas < 10 ? 2 : 1}) + (milhas === 1 ? ' milha' : ' milhas');
 }
-
-export const metrosParaPes = metros => metros / PES;
 
 // Quando cada elemento do cenário entra na vista dos personagens: o primeiro minuto em que algum trecho
 // passa a menos de `visao` pés de um de seus pontos. Infinity = nunca visto. Distâncias em pés.
 export function revelacoes(itens, trechos, visaoPadrao, raio) {
   if (!trechos.length) return itens.map(() => Infinity);
-  const [lon0, lat0] = trechos[0].caminho[0], k = Math.cos(lat0 * Math.PI / 180) * raio * Math.PI / 180 / PES, kn = raio * Math.PI / 180 / PES;
-  const plano = p => [(p[0] - lon0) * k, (p[1] - lat0) * kn];
+  const plano = planoLocal(trechos[0].caminho[0], raio).paraPlano;
   const amostras = [];
   for (const t of trechos) {
     const total = comprimento(t.caminho, raio) / PES || 1;

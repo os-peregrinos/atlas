@@ -1,10 +1,9 @@
 import { dessarin, corredoresEstimados } from './dessarin.js';
 import { contornoDeCopa, suavizarLinha } from './arte.js';
 import { pontoDeAcampamento, pontoEmToril, pontoNormalizado } from './coordenadas.js';
-import { distancia, deslocamento } from './nucleo.js';
+import { distancia, deslocamento, RAD } from './nucleo.js';
 import { toril } from './mundos.js';
 export const RAIO_TORIL = toril.raio;
-const RAD = Math.PI / 180;
 export function deslocar(centro, leste, norte) {
     return deslocamento(centro, leste, norte, RAIO_TORIL);
 }

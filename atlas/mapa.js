@@ -226,10 +226,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
     atualizar();
     mapa.once('load',()=>{
       if (aviso.textContent.startsWith('Carregando')) aviso.textContent = '';
-      mapa.addSource('campanha',{type:'geojson',data:pontos({locais:[]})});
       atualizarFeicoes(mapa,'campanha',pontos(atlas ?? {locais:[]}));
-      mapa.addLayer({id:'locais-campanha',source:'campanha',type:'circle',
-        paint:{'circle-radius':['interpolate',['linear'],['zoom'],2,3,9,6],'circle-color':'#953d24','circle-stroke-color':'#fff2cb','circle-stroke-width':2}});
       const origem = {campanha:integracao.campanha ?? atlas?.campanha ?? mundo.id,perspectiva:integracao.perspectiva ?? 'publica',mundo:mundo.id,revisao:-1};
       const aplicar = montarPavimentos(raiz,mapa,origem);
       let revisao = 0, anterior;

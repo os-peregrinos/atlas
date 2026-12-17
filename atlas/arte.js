@@ -1,16 +1,6 @@
+import { planoLocal as plano } from './nucleo.js';
 // Formas e paleta compartilhadas pelas plataformas do Atlas.
 export const CORES_ATLAS = ['#ffbf75', '#ff907e', '#9fbaff', '#eca6e9', '#80deaf'];
-
-const PES = 0.3048, RAD = Math.PI / 180;
-
-// Plano local em pés (x leste, y sul, como as pranchas) em torno de uma origem.
-function plano(origem, raio) {
-  const k = Math.cos(origem[1] * RAD);
-  return {
-    paraPlano: p => [(p[0] - origem[0]) * RAD * raio * k / PES, -(p[1] - origem[1]) * RAD * raio / PES],
-    paraMapa: p => [origem[0] + p[0] * PES / (raio * k * RAD), origem[1] - p[1] * PES / (raio * RAD)]
-  };
-}
 
 export function contornoDeCopa(centro, raio, proporcao = 1) {
   const [x, y] = centro, fase = x + y;

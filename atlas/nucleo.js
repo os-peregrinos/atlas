@@ -1,6 +1,8 @@
 import { validarEntidades } from './contrato.js';
 // Funções puras compartilhadas pelo site e pelo módulo.
-const rad = Math.PI / 180;
+export const RAD = Math.PI / 180;
+const rad = RAD;
+export const PES = 0.3048, PES_POR_MILHA = 5280;
 export function distancia(a, b, raio) {
   const lat = Math.sin((b[1]-a[1])*rad/2);
   const lon = Math.sin((b[0]-a[0])*rad/2);
@@ -9,6 +11,15 @@ export function distancia(a, b, raio) {
 
 export function deslocamento(centro, leste, norte, raio) {
   return [centro[0]+leste/(raio*Math.cos(centro[1]*rad)*rad), centro[1]+norte/(raio*rad)];
+}
+
+// Plano local em pés (x a leste, y ao sul, como as pranchas) em torno de uma origem.
+export function planoLocal(origem, raio) {
+  const k = Math.cos(origem[1]*RAD);
+  return {
+    paraPlano: p=>[(p[0]-origem[0])*RAD*raio*k/PES, -(p[1]-origem[1])*RAD*raio/PES],
+    paraMapa: p=>[origem[0]+p[0]*PES/(raio*k*RAD), origem[1]-p[1]*PES/(raio*RAD)]
+  };
 }
 
 export function validarAtlas(atlas) {
@@ -37,7 +48,7 @@ export function pontos(atlas) {
   }))};
 }
 
-export const unidades = {m:1, km:1000, ft:0.3048, mi:1609.344};
+export const unidades = {m:1, km:1000, ft:PES, mi:PES*PES_POR_MILHA};
 
 export function escala(metros, unidade) {
   const limite = metros / unidades[unidade];
