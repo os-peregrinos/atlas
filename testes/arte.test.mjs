@@ -37,3 +37,13 @@ test('a paleta e a origem batem com a aventura solo',()=>{
   assert.equal(CORES_ATLAS.length, 5);
   assert.match(ORIGEM_WEB.contornoDeCopa, /^[0-9a-f]{40}$/);
 });
+
+test('colinas ganham relevo, cercas e o minuto em que foram vistas',()=>{
+  const colina = {id:'c', nome:'Colina', tipo:'colina', cenario:true, poligono:[[10,10],[10.002,10],[10.002,10.001],[10,10.001],[10,10]], relevo:[[[10.0005,10.0003],[10.0015,10.0003],[10.0015,10.0007]]]};
+  const cerca = {id:'f', nome:'Cerca', tipo:'cerca', cenario:true, caminho:[[10,10],[10.001,10]]};
+  const {features} = feicoesDaCampanha({areas:[colina], linhas:[cerca], arvores:[]}, raio, entrada => entrada.tipo === 'area' ? 30 : 90);
+  const tipos = features.map(f=>f.properties.tipo);
+  assert.deepEqual(tipos.sort(), ['colina','cerca','relevo'].sort());
+  assert.equal(features.find(f=>f.properties.tipo==='colina').properties.q, 30);
+  assert.equal(features.find(f=>f.properties.tipo==='cerca').properties.q, 90);
+});

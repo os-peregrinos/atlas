@@ -60,3 +60,35 @@ export function distanciaTexto(pes) {
 }
 
 export const metrosParaPes = metros => metros / PES;
+
+// Quando cada elemento do cenário entra na vista dos personagens: o primeiro minuto em que algum trecho
+// passa a menos de `visao` pés de um de seus pontos. Infinity = nunca visto. Distâncias em pés.
+export function revelacoes(itens, trechos, visaoPadrao, raio) {
+  if (!trechos.length) return itens.map(() => Infinity);
+  const [lon0, lat0] = trechos[0].caminho[0], k = Math.cos(lat0 * Math.PI / 180) * raio * Math.PI / 180 / PES, kn = raio * Math.PI / 180 / PES;
+  const plano = p => [(p[0] - lon0) * k, (p[1] - lat0) * kn];
+  const amostras = [];
+  for (const t of trechos) {
+    const total = comprimento(t.caminho, raio) / PES || 1;
+    let feito = 0;
+    for (let i = 1; i < t.caminho.length; i++) {
+      const a = plano(t.caminho[i - 1]), b = plano(t.caminho[i]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.ceil(len / 60));
+      for (let j = i === 1 ? 0 : 1; j <= n; j++) {
+        const f = j / n;
+        amostras.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, t.inicio + (t.fim - t.inicio) * ((feito + len * f) / total)]);
+      }
+      feito += len;
+    }
+  }
+  return itens.map(item => {
+    const alcance = (item.visao ?? visaoPadrao) ** 2;
+    const reps = item.pontos.map(plano);
+    let melhor = Infinity;
+    for (const [x, y, t] of amostras) {
+      if (t >= melhor) continue;
+      for (const [rx, ry] of reps) if ((rx - x) ** 2 + (ry - y) ** 2 <= alcance) { melhor = t; break; }
+    }
+    return melhor;
+  });
+}

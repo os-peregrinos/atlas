@@ -22,13 +22,15 @@ async function lerPasta(raiz, pasta) {
   return saida;
 }
 
-import { CORES_ATLAS as cores } from './atlas/arte.js';
+import { CORES_ATLAS as cores, itensDoMapa } from './atlas/arte.js';
+import { revelacoes } from './atlas/trajetos.js';
+const RAIO_TORIL = 6396666;
 const minutos = hora => { const [h, m] = String(hora).split(':').map(Number); return h*60+(m||0); };
 
 // Lê as rotas dos episódios até o limite. Cada arquivo epNN.json traz pontos, trechos e cartografia;
 // epNN-eventos.json traz os eventos da cronologia com dia e hora.
 async function lerRotas(raiz, ate) {
-  const rotas = {pontos:{}, areas:[], linhas:[], arvores:[], trechos:[], eventos:[]};
+  const rotas = {visao_pes:700, pontos:{}, areas:[], linhas:[], arvores:[], trechos:[], eventos:[]};
   for (let ep = 1; ep <= ate; ep++) {
     const nome = String(ep).padStart(2, '0');
     const pasta = join(raiz, 'campanha/cartografia/rotas');
@@ -37,6 +39,7 @@ async function lerRotas(raiz, ate) {
     Object.assign(rotas.pontos, Object.fromEntries(Object.entries(arquivo.pontos).map(([id, p]) => [ep+':'+id, {...p, id:ep+':'+id}])));
     rotas.areas.push(...(arquivo.cartografia?.areas ?? []).map(a => ({...a, id:ep+':'+a.id})));
     rotas.linhas.push(...(arquivo.cartografia?.linhas ?? []).map(l => ({...l, id:ep+':'+l.id})));
+    rotas.visao_pes = arquivo.cartografia?.visao_pes ?? rotas.visao_pes;
     rotas.arvores.push(...(arquivo.cartografia?.arvores ?? []));
     rotas.trechos.push(...arquivo.trechos.map(t => ({...t, id:ep+':'+t.id, episodio:ep,
       de:t.de ? ep+':'+t.de : null, para:t.para ? ep+':'+t.para : null})));
@@ -53,8 +56,23 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
   const trechos = rotas.trechos.filter(t => !nomeJogador || t.personagens.includes(nomeJogador));
   const usados = new Set(trechos.flatMap(t => [t.de, t.para]).filter(Boolean));
   const pontos = Object.values(rotas.pontos).filter(p => usados.has(p.id) || (!nomeJogador ? true : meus(p.local_id)));
-  const areas = rotas.areas.filter(a => meus(a.local_id));
-  const linhas = rotas.linhas.filter(l => meus(l.local_id));
+  // Cenário (copas, colinas, cercas, fazendas ao longe) é público, mas o personagem só recebe o que chegou a ver.
+  const doCenario = x => x.cenario || !x.local_id;
+  const candidatas = {
+    areas:rotas.areas.filter(a => doCenario(a) || meus(a.local_id)),
+    linhas:rotas.linhas.filter(l => doCenario(l) || meus(l.local_id)),
+    arvores:rotas.arvores
+  };
+  let {areas, linhas, arvores} = candidatas;
+  if (nomeJogador) {
+    const vistos = trechos.map(t => ({...t, inicio:minutos(t.inicio.momento.hora), fim:minutos(t.fim.momento.hora)}));
+    const manter = (lista, chave) => {
+      const itens = itensDoMapa({areas:[], linhas:[], arvores:[], [chave]:lista});
+      const quando = revelacoes(itens, vistos, rotas.visao_pes, RAIO_TORIL);
+      return lista.filter((x, i) => !doCenario(x) && chave !== 'arvores' || quando[i] < Infinity);
+    };
+    areas = manter(areas, 'areas'); linhas = manter(linhas, 'linhas'); arvores = manter(arvores, 'arvores');
+  }
   const eventos = rotas.eventos.filter(e => !nomeJogador || norm(e.envolvidos).includes(norm(jogadores.find(p => p.id === nomeJogador)?.titulo)));
   if (!trechos.length && !pontos.length) return null;
   const horas = trechos.flatMap(t => [minutos(t.inicio.momento.hora), minutos(t.fim.momento.hora)]);
@@ -65,9 +83,10 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
       .map((p, i) => [p.id, {nome:p.titulo, cor:cores[i % cores.length]}])),
     pontos:pontos.map(({id, nome, local_id, ponto, qualidade, base}) => ({id, nome, registro_id:local_id, ponto, qualidade, base})),
-    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, cor, telhado, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, cor, telhado, qualidade, base})),
-    linhas:linhas.map(({id, nome, tipo, local_id, caminho, qualidade, base}) => ({id, nome, tipo, registro_id:local_id, caminho, qualidade, base})),
-    arvores:rotas.arvores,
+    visao_pes:rotas.visao_pes,
+    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base})),
+    linhas:linhas.map(({id, nome, tipo, local_id, caminho, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, registro_id:local_id, caminho, cenario, visao_pes, qualidade, base})),
+    arvores,
     trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte}) => ({
       id, personagens, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte,
       inicio:minutos(inicio.momento.hora), fim:minutos(fim.momento.hora)})),

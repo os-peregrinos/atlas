@@ -1,7 +1,7 @@
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
-import { ate, posicoesEm, horaTexto, distanciaTexto } from './trajetos.js';
-import { feicoesDaCampanha, camadasDaCampanha } from './arte.js';
+import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
+import { feicoesDaCampanha, itensDoMapa, camadasDaCampanha } from './arte.js';
 
 const vazio = {type: 'FeatureCollection', features: []};
 const colecao = features => ({type: 'FeatureCollection', features});
@@ -30,7 +30,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
   let visao = null, mapaAtual = null, tempo = 0, ocultos = new Set(), cronometro = null;
   const fontes = ['rotas', 'pontos', 'fichas'];
   const alvos = ['silhuetas-vila', 'clareiras-vila'];
-  let pronto = false;
+  let pronto = false, todas = [], contagem = -1, pendente = null, semNevoa = false;
 
   function preparar() {
     if (pronto) return;
@@ -79,9 +79,26 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
     popup.hidden = false;
   }
 
+  // O cenário (copas, colinas, cercas, fazendas) só aparece depois que os personagens passam perto dele.
+  function aplicarCenario(forcar = false) {
+    const visiveis = todas.filter(f => semNevoa || f.properties.q <= tempo);
+    if (!forcar && visiveis.length === contagem) return;
+    contagem = visiveis.length;
+    mapa.getSource('vila')?.setData(colecao(visiveis));
+  }
+  function agendarCenario() {
+    if (pendente) return;
+    pendente = setTimeout(() => { pendente = null; aplicarCenario(); }, 120);
+  }
+
   function desenharFixos() {
     const m = visao?.mapa;
-    mapa.getSource('vila')?.setData(m ? feicoesDaCampanha(m, raio) : vazio);
+    if (m) {
+      const itens = itensDoMapa(m), quando = revelacoes(itens, m.trechos, m.visao_pes ?? 700, raio);
+      const porItem = new Map(itens.map((entrada, i) => [entrada.item, quando[i]]));
+      todas = feicoesDaCampanha(m, raio, entrada => porItem.get(entrada.item)).features;
+    } else todas = [];
+    aplicarCenario(true);
     mapa.getSource('campanha-pontos')?.setData(m ? colecao(m.pontos.map(p => ({type: 'Feature', geometry: {type: 'Point', coordinates: p.ponto},
       properties: {id: p.id, nome: p.nome, registro_id: p.registro_id ?? null, qualidade: p.qualidade, base: p.base ?? ''}}))) : vazio);
   }
@@ -89,6 +106,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
   function desenharTempo() {
     const m = visao?.mapa;
     if (!m) return;
+    agendarCenario();
     relogio.textContent = horaTexto(tempo) + ' · ' + m.dia.dia + ' de ' + m.dia.mes + ' de ' + m.dia.ano + ' CV';
     const ids = Object.keys(m.personagens);
     const rotas = [];
@@ -131,7 +149,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
   }
 
   const grupos = {
-    'Construções': ['sombra-edificios-vila', 'silhuetas-vila', 'cumeeiras-vila', 'clareiras-vila'], 'Árvores': ['copas-vila', 'luz-copas-vila'],
+    'Construções': ['sombra-edificios-vila', 'silhuetas-vila', 'cumeeiras-vila', 'clareiras-vila', 'cercas-vila'], 'Árvores': ['copas-vila', 'luz-copas-vila'], 'Colinas': ['colinas-vila', 'relevo-vila'],
     'Estradas autorais': ['estradas-vila', 'trilhas-vila', 'margens-viarias-vila'],
     'Rotas': ['campanha-rotas', 'campanha-rotas-previstas', 'campanha-rotas-trilhas', 'campanha-rotas-fora-de-via'], 'Pontos': ['campanha-pontos', 'campanha-pontos-nomes']
   };
@@ -149,6 +167,12 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
         legendar();
       };
       legenda.append(botao);
+    }
+    if (!globalThis.game || game.user?.isGM) {
+      const nevoa = criar('button', 'camada' + (semNevoa ? ' apagado' : ''), 'Névoa');
+      nevoa.type = 'button'; nevoa.title = 'Esconde o cenário que os personagens ainda não viram (só o mestre pode desligar)';
+      nevoa.onclick = () => { semNevoa = !semNevoa; legendar(); aplicarCenario(true); };
+      legenda.append(nevoa);
     }
     for (const [id, p] of Object.entries(m.personagens)) {
       const botao = criar('button', ocultos.has(id) ? 'apagado' : '', p.nome.split(' ')[0]);
@@ -191,6 +215,6 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
         mapa.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], {padding: 80, maxZoom: 15, duration: 600});
       }
     },
-    liberar() { parar(); barra.remove(); popup.remove(); }
+    liberar() { parar(); clearTimeout(pendente); barra.remove(); popup.remove(); }
   };
 }

@@ -35,3 +35,15 @@ test('distâncias aparecem em pés ou milhas, nunca em metros',()=>{
   assert.doesNotMatch(distanciaTexto(100000), /\bkm\b|\bm\b/);
   assert.equal(horaTexto(5*60+5), '05:05');
 });
+
+import {revelacoes} from '../atlas/trajetos.js';
+test('o cenário só aparece depois que o personagem passa a vista dele',()=>{
+  const trecho = {personagens:['a'], inicio:60, fim:120, caminho:[[0,0],[0.01,0]]};
+  const pe = 0.3048, graus = 1 / (raio * Math.PI / 180) * pe; // 1 pé em graus
+  const perto = {pontos:[[0.005, 300 * graus]]}, longe = {pontos:[[0.005, 5000 * graus]]}, fim = {pontos:[[0.01, 0]]};
+  const [a, b, c] = revelacoes([perto, longe, fim], [trecho], 700, raio);
+  assert.ok(a > 60 && a < 120, 'visto no meio do trecho');
+  assert.equal(b, Infinity);
+  assert.ok(c > a && c <= 120);
+  assert.equal(revelacoes([{pontos:[[0.005, 5000 * graus]], visao:6000}], [trecho], 700, raio)[0] < Infinity, true);
+});

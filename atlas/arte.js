@@ -52,34 +52,50 @@ function cumeeira(anel) {
   return [meio(v[k], v[(k + 1) % 4]), meio(v[(k + 2) % 4], v[(k + 3) % 4])];
 }
 
-const tipoDeArea = {edificacao: 'edificacao', pasto: 'clareira', lavoura: 'lavoura', lagoa: 'lagoa', clareira: 'clareira', patio: 'patio'};
+export function suavizarLinha(pontos) {
+  if (pontos.length < 3) return pontos;
+  return [pontos[0], ...pontos.slice(1).flatMap((b, i) => {
+    const a = pontos[i], interpolar = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    return [interpolar(.18), interpolar(.82)];
+  }), pontos.at(-1)];
+}
+
+const tipoDeArea = {edificacao: 'edificacao', pasto: 'clareira', lavoura: 'lavoura', lagoa: 'lagoa', clareira: 'clareira', colina: 'colina', patio: 'patio'};
 const meiaLargura = {estrada: 6, trilha: 2.5};
 
-// Feições da fonte "vila" do estilo: o mesmo vocabulário (edificacao, cumeeira, copa, luz-copa, clareira,
-// estrada, trilha, faixa-estrada, faixa-caminho) que a aventura solo usa.
-export function feicoesDaCampanha(mapa, raio) {
-  const feicoes = [];
-  const info = a => ({nome: a.nome, registro_id: a.registro_id ?? null, qualidade: a.qualidade, base: a.base ?? ''});
-  for (const a of mapa.areas ?? []) {
-    const tipo = tipoDeArea[a.tipo] ?? 'clareira';
-    feicoes.push(silhueta(a.poligono, tipo, {...info(a), id: a.id, ...(tipo === 'edificacao' && a.cobertura ? {cobertura: a.cobertura} : {})}));
-    if (tipo === 'edificacao') {
-      const eixo = cumeeira(a.poligono);
-      if (eixo) feicoes.push(caminho(eixo, {tipo: 'cumeeira'}));
-    }
-  }
-  for (const l of mapa.linhas ?? []) {
-    if (!l.caminho || l.caminho.length < 2) continue;
-    feicoes.push(caminho(l.caminho, {tipo: l.tipo, ...info(l), id: l.id, ref: l.registro_id ?? '', viaRegional: false, temMargens: true}));
-    feicoes.push(silhueta(faixa(l.caminho, meiaLargura[l.tipo] ?? 4, raio), l.tipo === 'estrada' ? 'faixa-estrada' : 'faixa-caminho'));
-  }
-  const arvores = mapa.arvores ?? [];
-  if (arvores.length) {
-    const {paraPlano, paraMapa} = plano(arvores[0].ponto, raio);
-    for (const a of arvores) {
-      const c = paraPlano(a.ponto), r = a.raio_pes;
-      feicoes.push(silhueta(contornoDeCopa(c, r).map(paraMapa), 'copa'));
-      feicoes.push(silhueta(contornoDeCopa([c[0] - r * .13, c[1] - r * .18], r, .68).map(paraMapa), 'luz-copa'));
+const centroDe = anel => { const v = anel.slice(0, -1); return [v.reduce((t, p) => t + p[0], 0) / v.length, v.reduce((t, p) => t + p[1], 0) / v.length]; };
+// Pontos que representam cada elemento na vista dos personagens: o cenário aparece quando algum deles entra no alcance.
+export function itensDoMapa(mapa) {
+  const itens = [];
+  for (const a of mapa.areas ?? []) itens.push({tipo: 'area', item: a, visao: a.visao_pes, pontos: [centroDe(a.poligono), ...a.poligono.slice(0, -1)]});
+  for (const l of mapa.linhas ?? []) itens.push({tipo: 'linha', item: l, visao: l.visao_pes, pontos: l.caminho.filter((_, i) => i % Math.max(1, Math.floor(l.caminho.length / 8)) === 0)});
+  for (const a of mapa.arvores ?? []) itens.push({tipo: 'arvore', item: a, visao: a.visao_pes, pontos: [a.ponto]});
+  return itens;
+}
+
+// Feições da fonte "vila" do estilo: o mesmo vocabulário (edificacao, colina, relevo, cerca, cumeeira, copa, luz-copa,
+// clareira, estrada, trilha, faixa-estrada, faixa-caminho) que a aventura solo usa. `quando` dá o minuto em que
+// cada item é visto (propriedade q); sem ele, tudo aparece desde o início.
+export function feicoesDaCampanha(mapa, raio, quando = () => 0) {
+  const feicoes = [], base = mapa.arvores?.length ? plano(mapa.arvores[0].ponto, raio) : null;
+  const info = (a, q) => ({nome: a.nome, registro_id: a.registro_id ?? null, qualidade: a.qualidade, base: a.base ?? '', q});
+  for (const entrada of itensDoMapa(mapa)) {
+    const {item, tipo: natureza} = entrada, q = quando(entrada);
+    if (natureza === 'area') {
+      const tipo = tipoDeArea[item.tipo] ?? 'clareira';
+      const borda = tipo === 'colina' ? suavizarLinha([...item.poligono.slice(0, -1), item.poligono[0]]) : item.poligono;
+      feicoes.push(silhueta(borda, tipo, {...info(item, q), id: item.id, ...(tipo === 'edificacao' && item.cobertura ? {cobertura: item.cobertura} : {})}));
+      if (tipo === 'edificacao') { const eixo = cumeeira(item.poligono); if (eixo) feicoes.push(caminho(eixo, {tipo: 'cumeeira', q})); }
+      for (const curva of item.relevo ?? []) feicoes.push(caminho(suavizarLinha([...curva, curva[0]]), {tipo: 'relevo', q}));
+    } else if (natureza === 'linha') {
+      if (!item.caminho || item.caminho.length < 2) continue;
+      if (item.tipo === 'cerca') { feicoes.push(caminho(item.caminho, {tipo: 'cerca', ...info(item, q), id: item.id})); continue; }
+      feicoes.push(caminho(item.caminho, {tipo: item.tipo, ...info(item, q), id: item.id, ref: item.registro_id ?? '', viaRegional: false, temMargens: true}));
+      feicoes.push(silhueta(faixa(item.caminho, meiaLargura[item.tipo] ?? 4, raio), item.tipo === 'estrada' ? 'faixa-estrada' : 'faixa-caminho', {q}));
+    } else {
+      const {paraPlano, paraMapa} = base, c = paraPlano(item.ponto), r = item.raio_pes;
+      feicoes.push(silhueta(contornoDeCopa(c, r).map(paraMapa), 'copa', {q}));
+      feicoes.push(silhueta(contornoDeCopa([c[0] - r * .13, c[1] - r * .18], r, .68).map(paraMapa), 'luz-copa', {q}));
     }
   }
   return {type: 'FeatureCollection', features: feicoes};
