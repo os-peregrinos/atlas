@@ -89,7 +89,7 @@ export function feicoesDaCampanha(mapa, raio, quando = () => 0) {
       for (const curva of item.relevo ?? []) feicoes.push(caminho(suavizarLinha([...curva, curva[0]]), {tipo: 'relevo', q}));
     } else if (natureza === 'linha') {
       if (!item.caminho || item.caminho.length < 2) continue;
-      if (item.tipo === 'cerca') { feicoes.push(caminho(item.caminho, {tipo: 'cerca', ...info(item, q), id: item.id})); continue; }
+      if (['cerca', 'sulco', 'talude'].includes(item.tipo)) { feicoes.push(caminho(item.caminho, {tipo: item.tipo, ...info(item, q), id: item.id})); continue; }
       feicoes.push(caminho(item.caminho, {tipo: item.tipo, ...info(item, q), id: item.id, ref: item.registro_id ?? '', viaRegional: false, temMargens: true}));
       feicoes.push(silhueta(faixa(item.caminho, meiaLargura[item.tipo] ?? 4, raio), item.tipo === 'estrada' ? 'faixa-estrada' : 'faixa-caminho', {q}));
     } else {
