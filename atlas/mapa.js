@@ -1,3 +1,4 @@
+import { criarMapa } from './camera.js';
 import { buscar, diferenca, indexar, pontos, validarAtlas } from './nucleo.js';
 import { toril } from './mundos.js';
 import { ferramentas } from './ferramentas.js';
@@ -126,8 +127,7 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
     }
     estilo.projection = {type:mundo.projecao};
     const inicio = {center:mundo.centro,zoom:mundo.zoom};
-    mapa = new Mapa({container:palco,style:estilo,...(preferencias.camera ?? inicio),
-      minZoom:1.1,maxZoom:20,renderWorldCopies:false,maxBounds:limites,dragRotate:false,maxPitch:0});
+    mapa = criarMapa(Mapa,{container:palco,style:estilo,...(preferencias.camera ?? inicio),maxBounds:limites});
     mapa.on('error',e=>falha(e.error));
     mapa.touchZoomRotate.disableRotation();
     mapa.addControl(new NavigationControl({showCompass:true}));
