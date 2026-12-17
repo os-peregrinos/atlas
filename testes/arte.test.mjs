@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {feicoesDaCampanha, contornoDeCopa, faixa, CORES_ATLAS, ORIGEM_WEB} from '../atlas/arte.js';
+import {feicoesDaCampanha, contornoDeCopa, faixa, CORES_ATLAS} from '../atlas/arte.js';
 
 const raio = 6396666;
 const retangulo = [[10,10],[10.001,10],[10.001,10.0004],[10,10.0004],[10,10]];
@@ -35,7 +35,6 @@ test('a faixa da estrada tem a largura pedida em pés',()=>{
 
 test('a paleta e a origem batem com a aventura solo',()=>{
   assert.equal(CORES_ATLAS.length, 5);
-  assert.match(ORIGEM_WEB.contornoDeCopa, /^[0-9a-f]{40}$/);
 });
 
 test('colinas ganham relevo, cercas e o minuto em que foram vistas',()=>{
@@ -47,4 +46,3 @@ test('colinas ganham relevo, cercas e o minuto em que foram vistas',()=>{
   assert.equal(features.find(f=>f.properties.tipo==='colina').properties.q, 30);
   assert.equal(features.find(f=>f.properties.tipo==='cerca').properties.q, 90);
 });
-

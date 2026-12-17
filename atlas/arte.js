@@ -96,16 +96,3 @@ export function feicoesDaCampanha(mapa, raio, quando = () => 0) {
   }
   return {type: 'FeatureCollection', features: feicoes};
 }
-
-// Camadas da campanha que seguem o estilo das rotas e marcos da aventura solo.
-export const camadasDaCampanha = {
-  rotaPrevista: {'line-color': ['get', 'cor'], 'line-opacity': .7, 'line-width': 3.5, 'line-dasharray': [5, 2], 'line-offset': ['get', 'deslocamento']},
-  rotaAndada: {'line-color': ['get', 'cor'], 'line-width': 4, 'line-offset': ['get', 'deslocamento']},
-  trilha: {'line-dasharray': [2, 1.2]},
-  foraDeVia: {'line-dasharray': [.1, 1.55]},
-  marco: {'circle-color': '#86652b', 'circle-stroke-width': 2, 'circle-stroke-color': '#fcf4dc', 'circle-radius': 5.5},
-  marcoNome: {'text-color': '#3d2e1a', 'text-halo-color': '#fff1c6', 'text-halo-width': 1.6},
-  ficha: {'circle-color': ['get', 'cor'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 4, 11, 7, 17, 8], 'circle-stroke-color': '#403c3a', 'circle-stroke-width': 2},
-  fichaNome: {'text-color': '#3a261b'},
-  afastamento: 2.4
-};

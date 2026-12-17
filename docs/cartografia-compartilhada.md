@@ -1,27 +1,26 @@
 # Cartografia compartilhada
 
-## Responsabilidades
+## Fluxo
 
-O Atlas é a origem única do motor cartográfico, da interface do mapa, da arte, dos estilos, das legendas, das escalas e da geografia de referência. Foundry e web consomem o mesmo componente; não mantêm renderizadores independentes. A integração de cada plataforma fornece dados e ações externas ao componente.
+O adaptador do Foundry carrega MapLibre do pacote. O adaptador Web carrega a mesma versão pelo empacotador. Ambos chamam montarMapa em atlas/mapa.js. Uma instância possui uma superfície, uma câmera contínua, uma busca e um conjunto de controles. O componente devolve a função de descarte. Não monte outro mapa para trocar a hora, o personagem, o piso ou a escala.
 
-A campanha principal e as aventuras solo preservam seus próprios registros, cronologias, permissões e estados do mundo. Adaptadores convertem os registros para um contrato cartográfico comum, sem alterar os registros originais. A geografia desconhecida permanece indeterminada. Dados privados não entram no repositório público nem no pacote do módulo.
+O estilo de Toril define as fontes, os filtros e a ordem das camadas. A função graduarDetalhes interpola opacidades a partir dos limites de zoom. O MapLibre recorta a geometria. O traçado de referência, as linhas de aproximação, as plantas e as silhuetas documentadas têm precisões diferentes. O motor mantém as posições desconhecidas sem marcador. A distância exibida na régua é esférica, em pés ou milhas. A distância narrativa continua sendo a registrada na fonte.
 
-## Migração
+## Entrada do motor
 
-1. Comparar `atlas/mapa.js` e `src/lib/jogos/atlas-navegador.ts` do web, preservando as funcionalidades de ambos.
-2. Centralizar estilos, arte e geometria reutilizável no Atlas; parametrizar URLs e remover dependências de localidades e campanhas específicas.
-3. Unificar renderização, navegação, ferramentas e controles; manter integrações de plataforma separadas.
-4. Adaptar as fontes narrativas ao contrato comum, preservando permissões, atualizações em tempo real e a última revisão válida.
-5. Fazer o web consumir o componente do Atlas; eliminar cópias somente após validar a equivalência funcional.
-6. Executar testes do Atlas e do web, verificar o pacote Foundry e homologar as duas integrações.
+- O segundo argumento identifica a campanha e a perspectiva. O mundo padrão é Toril. As preferências ficam no navegador, separadas por campanha e usuário ou ponto de vista.
+- O campo locais recebe a projeção v1 dos dossiês e da Linha do Tempo. O evento atlas:atualizar entrega a próxima projeção inteira. O diário continua validando a revisão e o destino.
+- O campo viagens recebe o recorte autorizado de pranchas, entradas de trajetória, posições e observações. O evento atlas:viagens traz campanha, perspectiva e viagens. O controle temporal percorre os registros. Os links narrativos voltam ao adaptador.
+- A função visao fornece a perspectiva atual dos registros por episódio. O evento atlas:visao invalida essa leitura. Passar voar falso mantém a câmera. Só o adaptador da mesa libera a visão de mestre.
+- A camada opcional entidades aceita FeatureCollection em atlas.json. Cada Feature tem um id textual estável, geometry Point, LineString, Polygon ou null e properties com tipo, precisao, fonte e visibilidade publica. Use precisao desconhecida para null. A fonte é obrigatória para uma posição. O pavimento é um inteiro, zero na superfície e negativo no subsolo. As coordenadas são longitude e latitude. Polígonos exigem anéis fechados. Campos extras aceitos são nome, estado, dimensoes, escala, referencia, inicio e fim em texto ou número.
+- Para uma atualização isolada, atlas:cena recebe versao 1, mundo, campanha, perspectiva, revisao crescente e dados GeoJSON. A origem precisa coincidir com a sessão. A visibilidade é pública ou a da própria perspectiva. Os produtores filtram o material antes de transmitir. A validação no navegador não substitui controle de acesso.
 
-## Critérios de aceitação
+A projeção de viagens e a de episódios preservam suas semânticas de tempo. Ambas produzem as mesmas fontes vila, rotas, lugares e personagens, com alterações diferenciais por fonte. IDs explícitos têm precedência. Elementos gráficos sem ID são identificados pela classe, referência e ocorrência. Reordenar formas anônimas pode gerar trabalho extra.
 
-- Uma câmera contínua, com transições suaves entre as escalas planetária, macrorregional, regional, local e tática.
-- Mesma representação visual e espacial para os mesmos dados em ambas as plataformas.
-- Interiores e pavimentos vinculados à localização, quando houver geometria documentada.
-- Alterações narrativas independentes por campanha, sem atualização do módulo para mudanças de dados.
-- Sem novo repositório, dependência circular ou duplicação manual de recursos.
-- Preservação das funcionalidades existentes, créditos, licenças e regras de acesso.
+## Referências e limites
 
-Este documento registra a decisão arquitetural; não declara a migração implementada.
+A geografia pública fica em geografia/toril. O gerador scripts/preparar-atlas-toril.py verifica o pacote de origem. Não publique pranchas de livros, fatos privados, fichas nem transcrições. O perfil de Dessarin reúne âncoras de Larício e corredores estimados. Uma região nova precisa de calibração comprovada. Consulte a planta de Red Larch em Princes of the Apocalypse, p. 21, para a escala de 500 pés. Pavimentos documentados podem coexistir na mesma câmera. Uma planta sem ancoragem permanece na grade local.
+
+## Homologação
+
+Verifique os testes Node, os testes do Web e o ZIP local. Em uma mesa de teste, abra como mestre e como dois jogadores diferentes, compare a névoa e os registros, atualize um trecho sem mover a câmera e revogue a permissão de uma ficha. Confirme a reconexão do MCP, o Calendaria e a reabertura do mundo. A validação simulada não substitui essa etapa.

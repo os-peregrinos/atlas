@@ -5,13 +5,13 @@ const texto = { 'text-field':['get','nome'], 'text-font':[fonte], 'text-size':13
 
 const afastamentoDeRota=['*',['number',['get','faixa'],0],2.4];
 
-export function estiloDeToril() {
-  const glyphs = new URL('/atlas/toril/fontes/',location.origin).href+'{fontstack}/{range}.pbf';
+export function estiloDeToril(base) {
+  const glyphs = base+'fontes/{fontstack}/{range}.pbf';
   return {
     version:8,
     glyphs,
     sources:{
-      toril:{type:'geojson',data:'/atlas/toril/superficie.geojson',tolerance:0,maxzoom:13,attribution:'<a href="https://www.geospatial-grimoire.com/worlds/toril/gis/" target="_blank" rel="noopener noreferrer">Toril GIS · Geospatial Grimoire</a> · Fan content não oficial · © Wizards of the Coast LLC'},
+      toril:{type:'geojson',data:base+'superficie.geojson',tolerance:0,maxzoom:13,attribution:'<a href="https://www.geospatial-grimoire.com/worlds/toril/gis/" target="_blank" rel="noopener noreferrer">Toril GIS · Geospatial Grimoire</a> · Fan content não oficial · © Wizards of the Coast LLC'},
       vila:{type:'geojson',maxzoom:20,tolerance:0,data:{type:'FeatureCollection',features:[]}},
       'areas-observadas':{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       lugares:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
@@ -19,7 +19,6 @@ export function estiloDeToril() {
       passos:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       lacunas:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       personagens:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
-      medida:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
     },
     layers:[
       {id:'mar',type:'background',paint:{'background-color':'#345969'}},
@@ -94,15 +93,15 @@ export function estiloDeToril() {
       {id:'boca-croqui',type:'line',source:'areas-observadas',filter:filtro('boca'),minzoom:18.65,
         layout:{'line-cap':'butt'},paint:{'line-color':'#29251f','line-width':['interpolate',['linear'],['zoom'],18.65,2,20,4]}},
       {id:'rotas-referencia',type:'line',source:'rotas',filter:['==',['get','classe'],'via_de_referencia'],
-        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','cor'],'line-offset':afastamentoDeRota,'line-opacity':.7,'line-width':['case',['==',['get','ladoALado'],true],2,3.5],'line-dasharray':[5,2]}},
+        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-opacity':.7,'line-width':['case',['==',['get','ladoALado'],true],2,3.5],'line-dasharray':[5,2]}},
       {id:'rotas-jogadas',type:'line',source:'rotas',filter:['all',['==',['get','classe'],'registrada'],['!',['in',['get','tipoVia'],['literal',['trilha','fora_de_via']]]]],
-        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','cor'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4]}},
+        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4]}},
       {id:'rotas-trilhas',type:'line',source:'rotas',filter:['all',['==',['get','classe'],'registrada'],['==',['get','tipoVia'],'trilha']],
-        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','cor'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4],'line-dasharray':[2,1.2]}},
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4],'line-dasharray':[2,1.2]}},
       {id:'rotas-fora-de-via',type:'line',source:'rotas',filter:['all',['==',['get','classe'],'registrada'],['==',['get','tipoVia'],'fora_de_via']],
-        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','cor'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4],'line-dasharray':[.1,1.55]}},
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4],'line-dasharray':[.1,1.55]}},
       {id:'rotas-reconstruidas',type:'line',source:'rotas',filter:['==',['get','classe'],'reconstruida'],
-        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','cor'],'line-offset':afastamentoDeRota,'line-opacity':.88,'line-width':['case',['==',['get','ladoALado'],true],2,3.5],'line-dasharray':[1.2,1.65]}},
+        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-opacity':.88,'line-width':['case',['==',['get','ladoALado'],true],2,3.5],'line-dasharray':[1.2,1.65]}},
       {id:'sombra-edificios-vila',type:'fill',source:'vila',filter:filtro('edificacao'),minzoom:14.7,
         paint:{'fill-color':'#53402c','fill-translate':[.9,1.4],
           'fill-opacity':['interpolate',['linear'],['zoom'],14.7,0,16,.3]}},
@@ -134,13 +133,13 @@ export function estiloDeToril() {
       {id:'ruas-nomes',type:'symbol',source:'vila',filter:filtro('rotulo'),minzoom:16,
         layout:{...texto,'text-font':[fonte]},paint:{'text-color':'#695940','text-halo-color':'#e9ddc2','text-halo-width':1.4}},
       {id:'passos-pontos',type:'circle',source:'passos',paint:{
-        'circle-color':['get','cor'],'circle-radius':4,'circle-stroke-color':'#53432e','circle-stroke-width':1.6}},
+        'circle-color':['coalesce',['get','cor'],'#805b3d'],'circle-radius':4,'circle-stroke-color':'#53432e','circle-stroke-width':1.6}},
       {id:'passos-nomes',type:'symbol',source:'passos',minzoom:8,filter:['==',['get','rotulo'],true],
         layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':.8},
         paint:{'text-color':'#443420','text-halo-color':'#fff1c6','text-halo-width':1.5}},
       {id:'lacunas-pontos',type:'circle',source:'lacunas',minzoom:5,paint:{
         'circle-color':'#fbf3dd','circle-radius':['interpolate',['linear'],['zoom'],5,5,11,7],
-        'circle-stroke-color':['get','cor'],'circle-stroke-width':2.5}},
+        'circle-stroke-color':['coalesce',['get','cor'],'#805b3d'],'circle-stroke-width':2.5}},
       {id:'lacunas-sinais',type:'symbol',source:'lacunas',minzoom:7,
         layout:{'text-field':'?','text-font':[fonte],'text-size':12,'text-allow-overlap':true},
         paint:{'text-color':'#60452d'}},
@@ -154,13 +153,10 @@ export function estiloDeToril() {
       {id:'pontos-vila',type:'circle',source:'lugares',minzoom:15.3,filter:['==',['get','local'],true],paint:{'circle-color':['match',['get','marcador'],'area_aberta','#738358','#784c32'],'circle-radius':['interpolate',['linear'],['zoom'],15.3,2,18,3.5],'circle-stroke-color':'#fff5d8','circle-stroke-width':1.5}},
       {id:'nomes-vila',type:'symbol',source:'lugares',minzoom:16.25,filter:['==',['get','local'],true],layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','right','bottom','left'],'text-radial-offset':.8,'text-size':['interpolate',['linear'],['zoom'],16.25,11,18,13]},paint:{'text-color':'#4c301f','text-halo-color':'#fff2d7','text-halo-width':1.3}},
       {id:'grupo-pontos',type:'circle',source:'personagens',minzoom:6,
-        paint:{'circle-color':['get','cor'],'circle-radius':['interpolate',['linear'],['zoom'],6,4,11,7,17,8],'circle-stroke-color':'#403c3a','circle-stroke-width':2}},
+        paint:{'circle-color':['coalesce',['get','cor'],'#805b3d'],'circle-radius':['interpolate',['linear'],['zoom'],6,4,11,7,17,8],'circle-stroke-color':'#403c3a','circle-stroke-width':2}},
       {id:'grupo-nomes',type:'symbol',source:'personagens',minzoom:9,
         layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':1.1,'symbol-sort-key':-4},
         paint:{'text-color':'#3a261b','text-halo-color':'#fff4d3','text-halo-width':1.8}},
-      {id:'medida-linha',type:'line',source:'medida',paint:{'line-color':'#432743','line-width':3,'line-dasharray':[1,1]}},
-      {id:'medida-pontos',type:'circle',source:'medida',paint:{'circle-color':'#432743','circle-stroke-color':'#fff','circle-stroke-width':2,'circle-radius':5}},
     ],
   };
 }
-

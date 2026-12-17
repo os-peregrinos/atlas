@@ -22,6 +22,7 @@ function validar(dados) {
 export function consultarRegistros() {
   return game.journal.contents
     .filter(d => d.getFlag('atlas', chave) && d.testUserPermission(game.user, 'OBSERVER'))
+    .filter(d=>game.user.isGM || d.getFlag('atlas',chave).tipo==='personagem')
     .map(d => ({diario:d.id, ...structuredClone(d.getFlag('atlas', chave))}));
 }
 
@@ -31,13 +32,17 @@ export async function sincronizarRegistros(dados) {
   const alvos = [{tipo:'mestre', id:'mestre', nome:'Registros · Mestre', ate_episodio:dados.ate_episodio,
     registros:dados.mestre, mapa:dados.mapa ?? null, ownership:{default:0}, donos:[]}];
   for (const p of dados.personagens) {
-    const ator = game.actors.find(a => a.type === 'character' && normalizar(a.name) === normalizar(p.nome));
+    const atores = game.actors.filter(a => a.type === 'character' && normalizar(a.name) === normalizar(p.nome));
+    if (atores.length>1) throw Error('Há mais de uma ficha com o nome '+p.nome+'.');
+    const [ator] = atores;
     const donos = ator ? game.users.filter(u => !u.isGM && ator.testUserPermission(u, 'OWNER')) : [];
     alvos.push({tipo:'personagem', id:p.id, nome:'Registros · '+p.nome, personagem:p.nome, ate_episodio:dados.ate_episodio,
       registros:p.registros, mapa:p.mapa ?? null, ownership:{default:0, ...Object.fromEntries(donos.map(u => [u.id, 2]))},
       donos:donos.map(u => u.name), ator:ator?.id ?? null});
   }
   const atuais = game.journal.contents.filter(d => d.getFlag('atlas', chave));
+  if (new Set(alvos.map(a=>a.id)).size!==alvos.length || new Set(atuais.map(d=>d.getFlag('atlas',chave).id)).size!==atuais.length)
+    throw Error('Registro de perspectiva duplicado.');
   const resumo = {criados:0, atualizados:0, removidos:0, personagens:[]};
   for (const alvo of alvos) {
     const {ownership, donos, nome, ...valor} = alvo;

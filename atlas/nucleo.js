@@ -1,3 +1,4 @@
+import { validarEntidades } from './contrato.js';
 // Funções puras compartilhadas pelo site e pelo módulo.
 const rad = Math.PI / 180;
 export function distancia(a, b, raio) {
@@ -26,6 +27,7 @@ export function validarAtlas(atlas) {
       || !Array.isArray(ponto) || ponto.length !== 2 || !ponto.every(Number.isFinite)
       || Math.abs(ponto[0])>180 || Math.abs(ponto[1])>90) throw Error('Posição inválida: '+id);
   }
+  if (atlas.entidades!==undefined) validarEntidades(atlas.entidades,atlas.campanha,atlas.mundo);
   return atlas;
 }
 
@@ -48,34 +50,17 @@ export function percurso(vertices, raio) {
   return vertices.slice(1).reduce((total,p,i)=>total+distancia(vertices[i],p,raio),0);
 }
 
-export function diferenca(antes, depois) {
-  const remove = [], add = [], update = [];
-  for (const [id,local] of antes) {
-    if (local.geometria && !depois.get(id)?.geometria) remove.push(id);
-  }
-  for (const [id,local] of depois) {
-    if (!local.geometria) continue;
-    const anterior = antes.get(id);
-    if (!anterior?.geometria) add.push(pontos({locais:[local]}).features[0]);
-    else if (local.nome !== anterior.nome ||
-      local.geometria.coordinates.some((n,i)=>n!==anterior.geometria.coordinates[i])) {
-      update.push({id,newGeometry:local.geometria,addOrUpdateProperties:[{key:'nome',value:local.nome}]});
-    }
-  }
-  return {remove,add,update};
-}
-
-const normalizar = texto => texto.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const normalizar = texto => texto.trim().normalize('NFD').replace(/\p{M}/gu,'').replace(/[’‘]/g,"'").toLowerCase();
 export function indexar(local) {
-  return {local, nome:normalizar(local.nome), alias:normalizar(local.alias || local.nome)};
+  return {local, nome:normalizar(local.nome), aliases:(local.aliases ?? [local.alias || local.nome]).map(normalizar)};
 }
 
 export function buscar(termo, indices) {
   const chave = normalizar(termo);
   const exatos = [], parciais = [];
   if (chave) for (const indice of indices) for (const item of indice) {
-    if (item.nome===chave || item.alias===chave) exatos.push(item.local);
-    else if (parciais.length<8 && (item.nome.includes(chave) || item.alias.includes(chave))) parciais.push(item.local);
+    if (item.nome===chave || item.aliases.includes(chave)) exatos.push(item.local);
+    else if (parciais.length<8 && (item.nome.includes(chave) || item.aliases.some(a=>a.includes(chave)))) parciais.push(item.local);
   }
   return exatos.concat(parciais).slice(0,8);
 }

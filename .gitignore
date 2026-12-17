@@ -1,3 +1,4 @@
 atlas/dados/
 /*.zip
 /verificacao.png
+node_modules/

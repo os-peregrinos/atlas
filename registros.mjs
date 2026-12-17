@@ -82,13 +82,13 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     dia:trechos[0] ? {dia:trechos[0].inicio.momento.dia, mes:trechos[0].inicio.momento.mes, ano:trechos[0].inicio.momento.ano} : null,
     personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
       .map((p, i) => [p.id, {nome:p.titulo, cor:cores[i % cores.length]}])),
-    pontos:pontos.map(({id, nome, local_id, ponto, qualidade, base}) => ({id, nome, registro_id:local_id, ponto, qualidade, base})),
+    pontos:pontos.map(({id, nome, local_id, ponto, qualidade, base}) => ({id, nome, registro_id:local_id, ponto, qualidade, base:nomeJogador ? undefined : base})),
     visao_pes:rotas.visao_pes,
-    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base})),
-    linhas:linhas.map(({id, nome, tipo, local_id, caminho, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, registro_id:local_id, caminho, cenario, visao_pes, qualidade, base})),
-    arvores,
+    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base:nomeJogador ? undefined : base})),
+    linhas:linhas.map(({id, nome, tipo, local_id, caminho, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, registro_id:local_id, caminho, cenario, visao_pes, qualidade, base:nomeJogador ? undefined : base})),
+    arvores:nomeJogador ? arvores.map(({ponto,raio_pes,tipo,visao_pes})=>({ponto,raio_pes,tipo,visao_pes})) : arvores,
     trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte}) => ({
-      id, personagens, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte,
+      id, personagens, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte:nomeJogador ? undefined : fonte,
       inicio:minutos(inicio.momento.hora), fim:minutos(fim.momento.hora)})),
     eventos:eventos.map(e => ({ordem:e.ordem, titulo:e.titulo, minuto:e.hora*60+(e.minuto||0), local:e.local, resumo:e.resumo}))
   };

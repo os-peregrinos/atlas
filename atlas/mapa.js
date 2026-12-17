@@ -1,7 +1,10 @@
-import { definirVisibilidade } from './camadas.js';
+import { montarCampanha } from './campanha-mapa.js';
+import { montarPavimentos, atualizarFeicoes, graduarDetalhes, definirVisibilidade } from './camadas.js';
+import { prepararViagens } from './viagens.js';
 import { criarMapa } from './camera.js';
-import { buscar, diferenca, indexar, pontos, validarAtlas } from './nucleo.js';
-import { toril } from './mundos.js';
+import { buscar, indexar, pontos, validarAtlas } from './nucleo.js';
+import { estiloDeToril } from './estilo.js';
+import { obterMundo } from './mundos.js';
 import { ferramentas } from './ferramentas.js';
 
 const cache = new Map();
@@ -9,8 +12,8 @@ async function carregar(indice,signal) {
   if (!cache.has(indice)) {
     const resposta = await fetch(indice,{signal});
     if (!resposta.ok) throw Error(resposta.statusText);
-    const {lugares} = await resposta.json();
-    cache.set(indice,lugares.map(indexar));
+    const dados = await resposta.json();
+    cache.set(indice,{dados,indiceBase:dados.lugares.map(indexar)});
   }
   return cache.get(indice);
 }
@@ -24,6 +27,7 @@ function interfaceMapa(raiz) {
         <input type="search" placeholder="Buscar lugar ou apelido…" aria-label="Localidade" autocomplete="off" disabled>
         <div class="sugestoes"></div>
       </form>
+      <select class="pavimento" aria-label="Pavimento" hidden></select>
       <button class="inicio" title="Voltar à vista inicial">Início</button>
       <button class="mundo">Mundo</button>
       <button class="medir" aria-pressed="false" disabled>Régua</button>
@@ -38,6 +42,11 @@ function interfaceMapa(raiz) {
       <div class="escala"></div>
       <aside hidden>
         <b>Camadas</b><div class="opcoes"></div>
+        <details class="chave-mapa"><summary>Legenda</summary>
+          <p>● Povoação · ◉ Local da campanha</p>
+          <p>Traço contínuo para vias percorridas, tracejado para trilhas ou vias de referência e pontilhado para trechos fora da via.</p>
+          <p>O símbolo ? indica lacuna no trajeto. As distâncias do Toril GIS são aproximadas.</p>
+        </details>
         <b>Ir para coordenadas</b>
         <form class="destino">
           <input type="number" name="longitude" aria-label="Longitude" placeholder="Longitude" step="any" required>
@@ -54,7 +63,12 @@ function interfaceMapa(raiz) {
       <span class="estado"></span></footer>`;
 }
 
-export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo, indice, mundo=toril}) {
+export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:recursos}) {
+  const {locais:inicial,...integracao} = entrada;
+  let atlas = inicial ? validarAtlas(inicial) : null;
+  const mundo = obterMundo(entrada.mundo ?? atlas?.mundo);
+  const estilo = estiloDeToril(recursos);
+  const indice = recursos+mundo.indice;
   interfaceMapa(raiz);
   const obter = seletor=>raiz.querySelector(seletor);
   obter('strong').textContent = mundo.nome.toUpperCase();
@@ -66,14 +80,14 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
   const registros = obter('.locais-campanha');
   const controle = new AbortController();
   const {signal} = controle;
-  const chave = ['atlas',mundo.id,globalThis.game?.world?.id ?? atlas?.campanha,globalThis.game?.user?.id].join('/');
+  const chave = ['atlas',mundo.id,integracao.campanha ?? atlas?.campanha,integracao.perspectiva].join('/');
   let preferencias = {};
   try { preferencias = JSON.parse(localStorage.getItem(chave)) ?? {}; } catch {}
   function salvar() {
     try { localStorage.setItem(chave, JSON.stringify(preferencias)); } catch {}
   }
   const visiveis = preferencias.camadas ??= {};
-  let mapa, observador, detalhe, atualizar, selecionado, base, campanha = [], locais = new Map();
+  let projetarEntidades, sequencia, mapa, observador, detalhe, atualizar, selecionado, base, campanha = [], locais = new Map();
   function falha(erro) {
     if (signal.aborted) return;
     estado.textContent = 'Falha na cartografia. Confira os dados e o suporte a WebGL.';
@@ -84,6 +98,7 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
       const novo = validarAtlas(evento.detail);
       if (novo.mundo!==mundo.id || atlas && (novo.campanha!==atlas.campanha || novo.destino!==atlas.destino))
         throw Error('Origem divergente.');
+      projetarEntidades?.(novo.entidades);
       atlas = novo;
       atualizar?.();
       estado.textContent = 'Sincronizado às '+new Date().toLocaleTimeString('pt-BR');
@@ -116,18 +131,17 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
     }
   }
   async function iniciar() {
-    const indiceBase = await carregar(indice,signal);
+    const {dados,indiceBase} = await carregar(indice,signal);
     if (signal.aborted) return;
     const porNome = new Map(indiceBase.map(item=>[item.local.nome,item]));
-    const {fonte,limites} = mundo;
-    // 'vila' leva a arte local da campanha (construções, copas, estradas) com o mesmo estilo da aventura solo.
-    estilo.sources = {[fonte]:estilo.sources[fonte], vila:estilo.sources.vila};
-    estilo.layers = estilo.layers.filter(c=>!c.source || c.source===fonte || c.source==='vila');
-    for (const camada of estilo.layers) {
+    const {limites} = mundo;
+    const viagens = integracao.viagens ? prepararViagens(raiz,integracao.viagens,dados,integracao) : null;
+    if (!viagens) for (const camada of estilo.layers) {
       if (mundo.cidades.includes(camada.id)) camada.filter = ['==',['get','tipo'],'cidade'];
     }
+    graduarDetalhes(estilo);
     estilo.projection = {type:mundo.projecao};
-    const inicio = {center:mundo.centro,zoom:mundo.zoom};
+    const inicio = viagens?.inicio ?? {center:mundo.centro,zoom:mundo.zoom};
     mapa = criarMapa(Mapa,{container:palco,style:estilo,...(preferencias.camera ?? inicio),maxBounds:limites});
     mapa.on('error',e=>falha(e.error));
     mapa.touchZoomRotate.disableRotation();
@@ -135,6 +149,7 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
     observador = new ResizeObserver(()=>mapa.resize());
     observador.observe(palco);
     detalhe = new Popup({focusAfterOpen:false,offset:9});
+    const historico = viagens?.conectar(mapa,detalhe,preferencias.camera);
     const destino = obter('.destino');
     ['longitude','latitude'].forEach((nome,i)=>{
       destino.elements[nome].min = limites[0][i];
@@ -165,6 +180,7 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
       pagina = Math.min(pagina,Math.max(0,Math.ceil(itens.length/tamanho)-1));
       const botoes = itens.slice(pagina*tamanho,(pagina+1)*tamanho).map(local=>{
         const botao = document.createElement('button');
+        botao.dataset.local=local.id;
         botao.textContent = local.nome+(local.geometria?'':' · sem posição');
         botao.onclick = ()=>selecionar(locais.get(local.id));
         return botao;
@@ -194,12 +210,13 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
       }
       for (const id of anteriores.keys()) if (!locais.has(id)) indices.delete(id);
       base = indiceBase.filter(item=>!nomes.has(item.local.nome));
-      const origem = mapa.getSource('campanha');
-      if (origem) {
-        const delta = diferenca(anteriores,locais);
-        if (delta.add.length || delta.remove.length || delta.update.length) origem.updateData(delta).catch(falha);
-      }
-      listar();
+      atualizarFeicoes(mapa,'campanha',pontos(atlas ?? {locais:[]}));
+      const exibidos = registros.querySelectorAll('[data-local]');
+      if (anteriores.size!==locais.size || (atlas?.locais ?? []).slice(pagina*8,pagina*8+8).some((l,i)=>{
+        const antigo=anteriores.get(l.id);
+        return antigo?.nome!==l.nome || Boolean(antigo?.geometria)!==Boolean(l.geometria) ||
+          exibidos[i]?.dataset.local!==l.id;
+      })) listar();
       if (selecionado) {
         if (locais.has(selecionado)) selecionar(locais.get(selecionado),false);
         else limpar();
@@ -209,28 +226,62 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
     atualizar();
     mapa.once('load',()=>{
       if (aviso.textContent.startsWith('Carregando')) aviso.textContent = '';
-      mapa.addSource('campanha',{type:'geojson',data:pontos(atlas ?? {locais:[]})});
+      mapa.addSource('campanha',{type:'geojson',data:pontos({locais:[]})});
+      atualizarFeicoes(mapa,'campanha',pontos(atlas ?? {locais:[]}));
       mapa.addLayer({id:'locais-campanha',source:'campanha',type:'circle',
         paint:{'circle-radius':['interpolate',['linear'],['zoom'],2,3,9,6],'circle-color':'#953d24','circle-stroke-color':'#fff2cb','circle-stroke-width':2}});
+      const origem = {campanha:integracao.campanha ?? atlas?.campanha ?? mundo.id,perspectiva:integracao.perspectiva ?? 'publica',mundo:mundo.id,revisao:-1};
+      const aplicar = montarPavimentos(raiz,mapa,origem);
+      let revisao = 0, anterior;
+      projetarEntidades = dados=>{
+        if (anterior===dados) return;
+        aplicar({...origem,versao:1,revisao:++revisao,dados:dados ?? {type:'FeatureCollection',features:[]}});
+        anterior = dados;
+      };
+      projetarEntidades(atlas?.entidades ?? integracao.entidades);
+      raiz.addEventListener('atlas:cena',evento=>{
+        try { aplicar(evento.detail); }
+        catch(erro) { estado.textContent = 'Última cópia mantida · '+erro.message; }
+      },{signal});
+      historico?.carregar();
       configurarCamadas();
-      raiz.dispatchEvent(new CustomEvent('atlas:mapa',{detail:mapa}));
+      raiz.dispatchEvent(new Event('atlas:carregado'));
+      if (integracao.visao) {
+        sequencia = montarCampanha(raiz,mapa,{raio:mundo.raio,mestre:integracao.mestre,aoAbrir:integracao.aoAbrir});
+        sequencia.definir(integracao.visao(),!preferencias.camera);
+        raiz.addEventListener('atlas:visao',e=>sequencia.definir(integracao.visao(),e.detail.voar),{signal});
+      }
+      raiz.addEventListener('atlas:viagens',e=>{
+        try {
+          if (!historico || e.detail.campanha!==integracao.campanha || e.detail.perspectiva!==integracao.perspectiva) throw Error('Recorte incompatível.');
+          historico.substituir(e.detail.viagens);
+          estado.textContent = 'Sincronizado às '+new Date().toLocaleTimeString('pt-BR');
+        } catch (erro) { estado.textContent = 'Última cópia mantida · '+erro.message; }
+      },{signal});
     });
     obter('.inicio').onclick = ()=>{ limpar(); mapa.easeTo(inicio); };
     obter('.mundo').onclick = ()=>{ limpar(); mapa.fitBounds(limites); };
     campo.disabled = false;
+    let opcoes;
     function pesquisar() {
       lista.replaceChildren();
-      if (!campo.value.trim()) return;
-      for (const local of buscar(campo.value,[campanha,base])) {
+      if (!campo.value.trim()) { opcoes = null; return; }
+      const indices = historico ? [opcoes ??= historico.opcoesDeBusca().map(indexar)] : [campanha,base];
+      for (const local of buscar(campo.value,indices)) {
         const botao = document.createElement('button');
         botao.type = 'button';
         botao.textContent = local.nome;
-        botao.onclick = ()=>selecionar(local.id ? locais.get(local.id) : local);
+        botao.onclick = ()=>{
+          if (!local.abrir) return selecionar(local.id ? locais.get(local.id) : local);
+          limpar();
+          local.abrir();
+        };
         lista.append(botao);
       }
       if (!lista.childElementCount) lista.textContent = 'Nenhuma localidade encontrada.';
     }
-    campo.oninput = campo.onfocus = pesquisar;
+    campo.oninput = e=>{ if (!e.isTrusted) opcoes=null; pesquisar(); };
+    campo.onfocus = pesquisar;
     campo.form.onfocusout = e=>{ if (!campo.form.contains(e.relatedTarget)) lista.replaceChildren(); };
     campo.form.onkeydown = e=>{
       if (e.key==='Escape') { lista.replaceChildren(); e.stopPropagation(); }
@@ -242,6 +293,13 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
     campo.form.onsubmit = e=>{ e.preventDefault(); lista.firstElementChild?.click(); };
     mapa.on('click',e=>{
       if (medir(e.lngLat.toArray())) return;
+      const [entidade] = mapa.queryRenderedFeatures(e.point,{layers:['entidades-circle','entidades-line','entidades-fill'].filter(id=>mapa.getLayer(id))});
+      if (entidade) {
+        const p = entidade.properties;
+        detalhe.setLngLat(e.lngLat).setText([p.nome ?? p.tipo,p.precisao,p.fonte].join(' · ')).addTo(mapa);
+        return;
+      }
+      if (historico) return historico.clicar(e);
       limpar();
       const layers = ['locais-campanha',...mundo.cidades].filter(id=>mapa.getLayer(id));
       const [cidade] = mapa.queryRenderedFeatures(e.point,{layers});
@@ -254,6 +312,7 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
   iniciar().catch(falha);
   return ()=>{
     controle.abort();
+    sequencia?.liberar();
     observador?.disconnect();
     detalhe?.remove();
     mapa?.remove();

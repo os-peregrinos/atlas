@@ -1,6 +1,6 @@
 # Os Peregrinos | Atlas
 
-Atlas para o Foundry VTT. O primeiro mapa é Toril, com 1.401 localidades, busca e navegação a partir de Hillsfar. A versão 0.2.0 é experimental e ainda precisa de validação no Foundry 13 ou superior.
+Atlas para o Foundry VTT. O primeiro mapa é Toril, com 1.401 localidades, busca e navegação a partir de Hillsfar. A distribuição disponível é a 0.4.6. O código em desenvolvimento exige homologação antes da próxima publicação.
 
 Quando o Calendaria está ativo, o cabeçalho acompanha a data e a hora do mundo. O Atlas não altera o relógio nem importa notas.
 
@@ -14,7 +14,7 @@ https://raw.githubusercontent.com/os-peregrinos/atlas/main/atlas/module.json
 
 Ative o módulo no mundo. Como mestre, abra Atlas na aba Cenas ou use Alt + T. A macro de script equivalente é `game.modules.get("atlas").api.abrir()`.
 
-Para instalação manual, extraia [atlas-0.2.0.zip](pacotes/atlas-0.2.0.zip) em `Data/modules/atlas`. O arquivo `module.json` deve ficar diretamente nessa pasta.
+Para instalação manual, extraia [atlas-0.4.6.zip](pacotes/atlas-0.4.6.zip) em `Data/modules/atlas`. O arquivo `module.json` deve ficar diretamente nessa pasta.
 
 ## Sincronização inicial
 
@@ -30,10 +30,12 @@ Novos locais e alterações de informações dentro do contrato vigente não exi
 
 ## Desenvolvimento
 
-Para testar sem o projeto web, extraia o conteúdo de dados do ZIP dentro de atlas/dados e sirva a pasta atlas por HTTP. Abra previa.html. Para atualizar a base, use Node 24 no Windows com o projeto os-peregrinos-web ao lado deste repositório e suas dependências instaladas. Atualize a versão e a URL de download no manifesto antes de gerar um novo pacote com `node preparar.mjs`.
+Use Node 24 e execute `npm install --ignore-scripts` no Atlas. Com `node preparar.mjs --recursos`, sirva a pasta atlas por HTTP e abra previa.html. Para gerar uma prévia local sem atualizar o pacote publicado, use `node preparar.mjs --previa`. Execute `npm test`. Após homologar, atualize a versão e a URL do manifesto e rode `node preparar.mjs` no Windows.
+
+O Web importa o componente de atlas/web.js e entrega a geografia do Atlas por uma rota estática. Mantenha os dois checkouts lado a lado. Veja [o contrato e a integração](docs/cartografia-compartilhada.md).
 
 A cartografia é pública. Não inclua dados privados da campanha nos arquivos distribuídos. O registro operacional fica em um diário do mundo com acesso padrão desativado.
 
 ## Créditos
 
-Base adaptada de [Toril GIS](https://www.geospatial-grimoire.com/worlds/toril/gis/) de Yaroslav Vasyunin, Geospatial Grimoire, com seleção e simplificação de camadas pelo Os Peregrinos Web. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) para o material disponibilizado sob essa licença. Conteúdo de fã não oficial. Partes do material são propriedade da Wizards of the Coast LLC. Sem patrocínio ou aprovação da Wizards. MapLibre GL JS e Noto Sans incluem suas licenças no pacote.
+Base adaptada de [Toril GIS](https://www.geospatial-grimoire.com/worlds/toril/gis/) de Yaroslav Vasyunin, Geospatial Grimoire, com seleção e simplificação de camadas pelo gerador do Atlas. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) para o material disponibilizado sob essa licença. Conteúdo de fã não oficial. Partes do material são propriedade da Wizards of the Coast LLC. Sem patrocínio ou aprovação da Wizards. MapLibre GL JS e Noto Sans incluem suas licenças no pacote.

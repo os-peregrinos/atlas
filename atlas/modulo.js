@@ -4,7 +4,6 @@ import { consultar, sincronizar } from './persistencia.js';
 import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
 import { consultarRegistros, sincronizarRegistros, montarRegistros } from './registros.js';
-import { montarCampanha } from './campanha-mapa.js';
 
 class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
@@ -23,7 +22,10 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     const gm = game.user.isGM;
     let atlas = null, inicial = 0;
     if (gm) ({atlas,revisao:inicial} = consultar());
-    const liberarMapa = montarAtlas(secao, atlas);
+    const liberarMapa = montarAtlas(secao,atlas,{
+      campanha:game.world.id,perspectiva:game.user.id,mestre:gm,visao:()=>atual,
+      aoAbrir:(id,nome)=>{ abrirPainel(); painel.abrir(id,nome); }
+    });
     const cabecalho = secao.querySelector('header');
     const liberacoes = [liberarMapa];
     const estado = secao.querySelector('.estado');
@@ -43,7 +45,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     };
     preencher();
 
-    let campanha = null, painel = null;
+    let painel = null;
     const botaoRegistros = document.createElement('button');
     botaoRegistros.type = 'button';
     botaoRegistros.textContent = 'Registros';
@@ -64,18 +66,10 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     cabecalho.append(botaoRegistros);
     liberacoes.push(fecharPainel);
     const aplicar = (voar=true) => {
-      campanha?.definir(atual,voar);
+      secao.dispatchEvent(new CustomEvent('atlas:visao',{detail:{voar}}));
       if (painel) { fecharPainel(); abrirPainel(); }
     };
     seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; aplicar(); };
-    const aoMapa = evento => {
-      campanha = montarCampanha(secao, evento.detail, {raio:obterMundo(atlas?.mundo).raio,
-        aoAbrir:(id,nome)=>{ abrirPainel(); painel.abrir(id,nome); }});
-      liberacoes.push(()=>campanha?.liberar());
-      campanha.definir(atual);
-    };
-    secao.addEventListener('atlas:mapa', aoMapa);
-    liberacoes.push(()=>secao.removeEventListener('atlas:mapa', aoMapa));
     const registrosAlterados = diario => {
       if (!diario.getFlag?.('atlas','registros')) return;
       clearTimeout(this.adiado);

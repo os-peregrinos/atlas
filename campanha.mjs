@@ -1,3 +1,4 @@
+import { validarEntidades } from './atlas/contrato.js';
 import {readFile, readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {validarAtlas} from './atlas/nucleo.js';
@@ -5,7 +6,7 @@ import {validarAtlas} from './atlas/nucleo.js';
 export async function projetarCampanha(raiz) {
   const ler = async caminho => JSON.parse(await readFile(join(raiz,caminho),'utf8'));
   const {campaign_id:campanha} = await ler('campaign.json');
-  const {versao,mundo,destino,locais} = await ler('campanha/cartografia/atlas.json');
+  const {versao,mundo,destino,locais,entidades} = await ler('campanha/cartografia/atlas.json');
   const pasta = 'campanha/cronologia/arquivos-json/Locais';
   const indice = new Map();
   for (const arquivo of await readdir(join(raiz,pasta))) {
@@ -20,7 +21,7 @@ export async function projetarCampanha(raiz) {
     const data = trecho.match(/^\*\*(.+? CV)\s/)?.[1];
     if (data) datas.set(data,trecho);
   }
-  return validarAtlas({versao,campanha,mundo,destino,locais:locais.map(local=>{
+  return validarAtlas({versao,campanha,mundo,destino,...(entidades!==undefined ? {entidades:validarEntidades(entidades,campanha,mundo)} : {}),locais:locais.map(local=>{
     const registro = indice.get(local.id);
     const marco = registro?.historico.find(h=>h.revelacao.episodio===local.episodio)?.revelacao;
     const data = marco?.data.texto;
