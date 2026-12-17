@@ -1,7 +1,7 @@
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
 import { ate, posicoesEm, horaTexto, distanciaTexto } from './trajetos.js';
-import { registrarSilhuetas } from './silhuetas.js';
+import { feicoesDaCampanha, camadasDaCampanha } from './arte.js';
 
 const vazio = {type: 'FeatureCollection', features: []};
 const colecao = features => ({type: 'FeatureCollection', features});
@@ -28,51 +28,39 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
   const popup = criar('div', 'ficha-info'); popup.hidden = true; quadro.append(popup);
 
   let visao = null, mapaAtual = null, tempo = 0, ocultos = new Set(), cronometro = null;
-  const fontes = ['areas', 'linhas', 'edificios', 'arvores', 'rotas', 'pontos', 'fichas'];
+  const fontes = ['rotas', 'pontos', 'fichas'];
+  const alvos = ['silhuetas-vila', 'clareiras-vila'];
   let pronto = false;
 
   function preparar() {
     if (pronto) return;
     pronto = true;
-    registrarSilhuetas(mapa);
     for (const nome of fontes) mapa.addSource('campanha-' + nome, {type: 'geojson', data: vazio});
-    mapa.addLayer({id: 'campanha-areas-fill', source: 'campanha-areas', type: 'fill', paint: {'fill-color': ['get', 'cor'], 'fill-opacity': ['case', ['==', ['get', 'tipo'], 'pasto'], 0.32, 0.9]}});
-    mapa.addLayer({id: 'campanha-areas-linha', source: 'campanha-areas', type: 'line', paint: {'line-color': ['coalesce', ['get', 'telhado'], '#6d8f45'], 'line-width': ['case', ['==', ['get', 'tipo'], 'edificacao'], 3, 1], 'line-opacity': 0.9}});
-    mapa.addLayer({id: 'campanha-linhas-base', source: 'campanha-linhas', type: 'line', layout: {'line-cap': 'round', 'line-join': 'round'},
-      paint: {'line-color': '#6b5530', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 17, 12], 'line-opacity': 0.85}});
-    mapa.addLayer({id: 'campanha-linhas', source: 'campanha-linhas', type: 'line', layout: {'line-cap': 'round', 'line-join': 'round'},
-      paint: {'line-color': ['match', ['get', 'tipo'], 'trilha', '#b99a68', '#d9bd86'], 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 17, 8],
-        'line-dasharray': ['match', ['get', 'tipo'], 'trilha', ['literal', [2, 1.4]], ['literal', [1, 0]]]}});
-    mapa.addLayer({id: 'campanha-arvores', source: 'campanha-arvores', type: 'symbol', minzoom: 11.5, layout: {
-      'icon-image': ['concat', 'sil-', ['get', 'tipo']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': 'bottom',
-      'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 11.5, ['*', ['get', 'r'], 0.16], 19, ['*', ['get', 'r'], 3.2]]}});
-    mapa.addLayer({id: 'campanha-rotas-previstas', source: 'campanha-rotas', type: 'line', filter: ['==', ['get', 'parte'], 'restante'],
-      layout: {'line-cap': 'round', 'line-join': 'round'},
-      paint: {'line-color': ['get', 'cor'], 'line-width': 3, 'line-opacity': 0.28, 'line-offset': ['get', 'deslocamento'], 'line-dasharray': [1, 2]}});
-    mapa.addLayer({id: 'campanha-rotas', source: 'campanha-rotas', type: 'line', filter: ['==', ['get', 'parte'], 'andado'],
-      layout: {'line-cap': 'round', 'line-join': 'round'},
-      paint: {'line-color': ['get', 'cor'], 'line-width': 4, 'line-opacity': 0.95, 'line-offset': ['get', 'deslocamento']}});
-    mapa.addLayer({id: 'campanha-silhuetas', source: 'campanha-edificios', type: 'symbol', minzoom: 10, layout: {
-      'icon-image': ['concat', 'sil-', ['get', 'silhueta']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-anchor': 'bottom',
-      'icon-size': ['interpolate', ['exponential', 2], ['zoom'], 10, 0.22, 18, 1.2]}});
-    mapa.addLayer({id: 'campanha-pontos', source: 'campanha-pontos', type: 'circle', paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 14, 7], 'circle-color': '#fff2cb', 'circle-stroke-color': '#953d24', 'circle-stroke-width': 2.5}});
+    // As rotas ficam sob as sombras e silhuetas das construções, como na aventura solo.
+    const sob = mapa.getLayer('sombra-edificios-vila') ? 'sombra-edificios-vila' : undefined;
+    const rota = (id, parte, tipoVia, paint) => mapa.addLayer({id, source: 'campanha-rotas', type: 'line',
+      filter: ['all', ['==', ['get', 'parte'], parte], tipoVia], layout: {'line-cap': 'round', 'line-join': 'round'}, paint}, sob);
+    const comum = ['!', ['in', ['get', 'tipo_via'], ['literal', ['trilha', 'fora_de_via']]]];
+    rota('campanha-rotas-previstas', 'restante', ['has', 'cor'], camadasDaCampanha.rotaPrevista);
+    rota('campanha-rotas', 'andado', comum, camadasDaCampanha.rotaAndada);
+    rota('campanha-rotas-trilhas', 'andado', ['==', ['get', 'tipo_via'], 'trilha'], {...camadasDaCampanha.rotaAndada, ...camadasDaCampanha.trilha});
+    rota('campanha-rotas-fora-de-via', 'andado', ['==', ['get', 'tipo_via'], 'fora_de_via'], {...camadasDaCampanha.rotaAndada, ...camadasDaCampanha.foraDeVia});
+    mapa.addLayer({id: 'campanha-pontos', source: 'campanha-pontos', type: 'circle', minzoom: 5, paint: camadasDaCampanha.marco});
     mapa.addLayer({id: 'campanha-pontos-nomes', source: 'campanha-pontos', type: 'symbol', minzoom: 12, layout: {
-      'text-field': ['get', 'nome'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-max-width': 9},
-      paint: {'text-color': '#fff6e1', 'text-halo-color': '#152e36', 'text-halo-width': 1.6}});
-    mapa.addLayer({id: 'campanha-fichas', source: 'campanha-fichas', type: 'circle', paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 5, 16, 8], 'circle-color': ['get', 'cor'],
-      'circle-stroke-color': '#10282f', 'circle-stroke-width': 2.5}});
+      'text-field': ['get', 'nome'], 'text-font': ['Noto Sans Regular'], 'text-size': 13, 'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': 1, 'text-max-width': 9},
+      paint: camadasDaCampanha.marcoNome});
+    mapa.addLayer({id: 'campanha-fichas', source: 'campanha-fichas', type: 'circle', paint: camadasDaCampanha.ficha});
     mapa.addLayer({id: 'campanha-fichas-nome', source: 'campanha-fichas', type: 'symbol', layout: {
       'text-field': ['get', 'inicial'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true},
-      paint: {'text-color': '#10282f'}});
-    for (const camada of ['campanha-pontos', 'campanha-silhuetas', 'campanha-areas-fill', 'campanha-fichas']) {
+      paint: camadasDaCampanha.fichaNome});
+    for (const camada of ['campanha-pontos', 'campanha-fichas', ...alvos]) {
       mapa.on('mouseenter', camada, () => { mapa.getCanvas().style.cursor = 'pointer'; });
       mapa.on('mouseleave', camada, () => { mapa.getCanvas().style.cursor = ''; });
     }
     mapa.on('click', evento => {
       if (!visao?.mapa) return;
-      const [alvo] = mapa.queryRenderedFeatures(evento.point, {layers: ['campanha-fichas', 'campanha-silhuetas', 'campanha-pontos', 'campanha-areas-fill']});
+      const camadas = ['campanha-fichas', 'campanha-pontos', ...alvos].filter(id => mapa.getLayer(id));
+      const [alvo] = mapa.queryRenderedFeatures(evento.point, {layers: camadas});
       if (!alvo) { popup.hidden = true; return; }
       detalhar(alvo.properties, alvo.layer.id);
     });
@@ -93,17 +81,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
 
   function desenharFixos() {
     const m = visao?.mapa;
-    mapa.getSource('campanha-areas')?.setData(m ? colecao(m.areas.map(a => ({type: 'Feature', geometry: {type: 'Polygon', coordinates: [a.poligono]},
-      properties: {id: a.id, nome: a.nome, tipo: a.tipo, cor: a.cor ?? '#9fbf6a', telhado: a.telhado ?? null, registro_id: a.registro_id ?? null, qualidade: a.qualidade, base: a.base ?? ''}}))) : vazio);
-    mapa.getSource('campanha-linhas')?.setData(m ? colecao((m.linhas ?? []).map(l => ({type: 'Feature', geometry: {type: 'LineString', coordinates: l.caminho},
-      properties: {id: l.id, nome: l.nome, tipo: l.tipo, registro_id: l.registro_id ?? null, qualidade: l.qualidade, base: l.base ?? ''}}))) : vazio);
-    mapa.getSource('campanha-edificios')?.setData(m ? colecao(m.areas.filter(a => a.tipo === 'edificacao').map(a => {
-      const v = a.poligono.slice(0, -1), centro = [v.reduce((t, p) => t + p[0], 0) / v.length, v.reduce((t, p) => t + p[1], 0) / v.length];
-      return {type: 'Feature', geometry: {type: 'Point', coordinates: centro}, properties: {id: a.id, nome: a.nome, silhueta: a.silhueta ?? 'casa',
-        registro_id: a.registro_id ?? null, qualidade: a.qualidade, base: a.base ?? ''}};
-    })) : vazio);
-    mapa.getSource('campanha-arvores')?.setData(m ? colecao(m.arvores.map(a => ({type: 'Feature', geometry: {type: 'Point', coordinates: a.ponto},
-      properties: {tipo: a.tipo, r: Math.max(0.6, a.raio_pes / 18)}}))) : vazio);
+    mapa.getSource('vila')?.setData(m ? feicoesDaCampanha(m, raio) : vazio);
     mapa.getSource('campanha-pontos')?.setData(m ? colecao(m.pontos.map(p => ({type: 'Feature', geometry: {type: 'Point', coordinates: p.ponto},
       properties: {id: p.id, nome: p.nome, registro_id: p.registro_id ?? null, qualidade: p.qualidade, base: p.base ?? ''}}))) : vazio);
   }
@@ -118,7 +96,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
       const grupo = trecho.personagens.filter(id => !ocultos.has(id));
       grupo.forEach(id => {
         const pos = ids.indexOf(id) - (ids.length - 1) / 2;
-        const props = {cor: m.personagens[id].cor, deslocamento: pos * 3.5, trecho: trecho.id};
+        const props = {cor: m.personagens[id].cor, deslocamento: pos * camadasDaCampanha.afastamento, trecho: trecho.id, tipo_via: trecho.tipo_via};
         const progresso = Math.min(1, Math.max(0, (tempo - trecho.inicio) / Math.max(1, trecho.fim - trecho.inicio)));
         if (tempo <= trecho.inicio) rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: trecho.caminho}, properties: {...props, parte: 'restante'}});
         else if (tempo >= trecho.fim) rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: trecho.caminho}, properties: {...props, parte: 'andado'}});
@@ -153,8 +131,9 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
   }
 
   const grupos = {
-    'Construções': ['campanha-areas-fill', 'campanha-areas-linha', 'campanha-silhuetas'], 'Árvores': ['campanha-arvores'], 'Estradas autorais': ['campanha-linhas-base', 'campanha-linhas'],
-    'Rotas': ['campanha-rotas', 'campanha-rotas-previstas'], 'Pontos': ['campanha-pontos', 'campanha-pontos-nomes']
+    'Construções': ['sombra-edificios-vila', 'silhuetas-vila', 'cumeeiras-vila', 'clareiras-vila'], 'Árvores': ['copas-vila', 'luz-copas-vila'],
+    'Estradas autorais': ['estradas-vila', 'trilhas-vila', 'margens-viarias-vila'],
+    'Rotas': ['campanha-rotas', 'campanha-rotas-previstas', 'campanha-rotas-trilhas', 'campanha-rotas-fora-de-via'], 'Pontos': ['campanha-pontos', 'campanha-pontos-nomes']
   };
   const escondidos = new Set();
   function legendar() {
@@ -166,7 +145,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
       botao.type = 'button'; botao.title = 'Mostrar ou ocultar ' + nome.toLowerCase();
       botao.onclick = () => {
         escondidos.has(nome) ? escondidos.delete(nome) : escondidos.add(nome);
-        for (const id of camadas) mapa.setLayoutProperty(id, 'visibility', escondidos.has(nome) ? 'none' : 'visible');
+        for (const id of camadas) mapa.getLayer(id) && mapa.setLayoutProperty(id, 'visibility', escondidos.has(nome) ? 'none' : 'visible');
         legendar();
       };
       legenda.append(botao);

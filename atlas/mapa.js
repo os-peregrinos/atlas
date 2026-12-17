@@ -118,8 +118,9 @@ export function montarMapa(raiz, atlas, {Mapa, NavigationControl, Popup, estilo,
     if (signal.aborted) return;
     const porNome = new Map(indiceBase.map(item=>[item.local.nome,item]));
     const {fonte,limites} = mundo;
-    estilo.sources = {[fonte]:estilo.sources[fonte]};
-    estilo.layers = estilo.layers.filter(c=>!c.source || c.source===fonte);
+    // 'vila' leva a arte local da campanha (construções, copas, estradas) com o mesmo estilo da aventura solo.
+    estilo.sources = {[fonte]:estilo.sources[fonte], vila:estilo.sources.vila};
+    estilo.layers = estilo.layers.filter(c=>!c.source || c.source===fonte || c.source==='vila');
     for (const camada of estilo.layers) {
       if (mundo.cidades.includes(camada.id)) camada.filter = ['==',['get','tipo'],'cidade'];
     }

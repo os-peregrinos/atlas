@@ -22,7 +22,7 @@ async function lerPasta(raiz, pasta) {
   return saida;
 }
 
-const cores = ['#e5c487','#7fc4d6','#d98b6a','#a9c97b','#c79be0','#e0d36a','#8fa6e0','#e08fb3'];
+import { CORES_ATLAS as cores } from './atlas/arte.js';
 const minutos = hora => { const [h, m] = String(hora).split(':').map(Number); return h*60+(m||0); };
 
 // Lê as rotas dos episódios até o limite. Cada arquivo epNN.json traz pontos, trechos e cartografia;
