@@ -1,0 +1,17 @@
+#atlas .window-content { padding:0; overflow:hidden; }
+.peregrinos-atlas { position:relative; display:flex; flex:1; flex-direction:column; height:100%; min-height:0; background:#345969; color:#f4ead2; font:15px system-ui; }
+.peregrinos-atlas header { display:flex; align-items:center; gap:12px; padding:10px 16px; background:#152e36; }
+.peregrinos-atlas strong { letter-spacing:.2em; color:#e5c487; font: bold 19px Georgia,serif; }
+.peregrinos-atlas form { position:relative; flex:1; min-width:0; }
+.peregrinos-atlas header :is(button,input) { background:#24434a; color:#fff6e1; border:1px solid #557073; border-radius:5px; padding:6px 10px; height:34px; width:auto; font:14px system-ui; cursor:pointer; }
+.peregrinos-atlas header input { width:100%; cursor:text; }
+.peregrinos-atlas input::placeholder { color:#ccd8d7; }
+.peregrinos-atlas .sugestoes:not(:empty) { position:absolute; top:100%; left:0; right:0; background:#152e36; padding:6px; z-index:5; }
+.peregrinos-atlas .sugestoes button { display:block; width:100%; text-align:left; border:0; }
+.peregrinos-atlas header button:hover { background:#426268; }
+.peregrinos-atlas .cartografia { flex:1; min-height:0; color:#28231c; }
+.peregrinos-atlas .maplibregl-ctrl button { min-height:0; padding:0; border:0; }
+.peregrinos-atlas .maplibregl-popup-content { padding:12px 28px 12px 14px; font:bold 16px Georgia,serif; background:#fff4d6; }
+.peregrinos-atlas .maplibregl-popup-close-button { width:22px; color:#28231c; }
+.peregrinos-atlas output:not(:empty) { position:absolute; bottom:28px; left:12px; background:#152e36; padding:8px; }
+@media(max-width:550px) { .peregrinos-atlas strong { display:none; } }
