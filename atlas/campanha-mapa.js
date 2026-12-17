@@ -100,13 +100,10 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
         // O percurso da campanha é sempre uma linha contínua: o tipo de via fica só como informação,
         // para as camadas de trilha e fora de via (tracejadas, da aventura solo) não quebrarem a linha.
         const progresso = Math.min(1, Math.max(0, (tempo - trecho.inicio) / Math.max(1, trecho.fim - trecho.inicio)));
-        if (tempo <= trecho.inicio) rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: trecho.caminho}, properties: {...props, classe:'via_de_referencia'}});
-        else if (tempo >= trecho.fim) rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: trecho.caminho}, properties: {...props, classe:'registrada'}});
-        else {
-          const {andado, restante} = ate(trecho.caminho, progresso, raio);
-          rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: andado}, properties: {...props, classe:'registrada'}},
-            {type: 'Feature', geometry: {type: 'LineString', coordinates: restante}, properties: {...props, classe:'via_de_referencia'}});
-        }
+        // Só o que já foi andado aparece: o caminho futuro nunca é antecipado.
+        if (tempo <= trecho.inicio) return;
+        const caminho = tempo >= trecho.fim ? trecho.caminho : ate(trecho.caminho, progresso, raio).andado;
+        if (caminho.length > 1) rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: caminho}, properties: {...props, classe:'registrada'}});
       });
     }
     atualizarFeicoes(mapa, 'rotas', colecao(rotas));

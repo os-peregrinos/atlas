@@ -56,9 +56,32 @@ test('diferenças preservam a câmera, não repetem operações e isolam campanh
   await atualizarFeicoes(a,'lugares',{...cena.dados,features:[ponto('a',4),ponto('c')]});
   assert.equal(operacoes.length,3);
   assert.equal(operacoes[1].add.length,2);
-  assert.deepEqual(operacoes[2].remove,['b']);
-  assert.equal(operacoes[2].update[0].id,'a');
-  assert.equal(operacoes[2].add[0].id,'c');
+  assert.deepEqual(operacoes[2].remove,['b','a']);
+  assert.equal(operacoes[2].add.length,2);
+  assert.ok(!operacoes[2].remove.includes(operacoes[2].add[0].id),'um identificador não sai e volta na mesma operação');
+  assert.deepEqual(operacoes[2].update,[]);
+});
+
+test('pedidos em sequência rápida (arrastar o tempo) não se perdem nem usam update',async()=>{
+  const aplicadas=[];
+  let liberar;
+  const fonte={updateData:d=>new Promise(fim=>{aplicadas.push(d);liberar=fim;})};
+  const mapa={getSource:()=>fonte};
+  const f=(id,x)=>({type:'Feature',geometry:{type:'LineString',coordinates:[[0,0],[x,1]]},properties:{id}});
+  const colecao=(n,x)=>({type:'FeatureCollection',features:Array.from({length:n},(_,i)=>f('r'+i,x))});
+  const pronta=atualizarFeicoes(mapa,'rotas',colecao(2,1));
+  atualizarFeicoes(mapa,'rotas',colecao(3,2));
+  atualizarFeicoes(mapa,'rotas',colecao(5,3)); // só este espera na fila; o do meio é descartado
+  assert.equal(aplicadas.length,1,'uma operação por vez');
+  liberar(); await new Promise(r=>setImmediate(r));
+  assert.equal(aplicadas.length,2);
+  liberar(); await pronta;
+  const [primeira,segunda]=aplicadas;
+  assert.equal(primeira.add.length,2);
+  assert.equal(segunda.remove.length,2); // r0 e r1 mudaram: saem e entram de novo
+  assert.ok(segunda.add.some(x=>x.properties.id==='r4'));
+  assert.equal(segunda.add.length,5);
+  assert.ok(aplicadas.every(o=>o.update.length===0));
 });
 
 test('um diário de mestre nunca integra a projeção do jogador',()=>{
