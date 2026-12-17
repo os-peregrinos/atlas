@@ -1,3 +1,4 @@
+import { atualizarFeicoes, definirVisibilidade } from './camadas.js';
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
 import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
@@ -84,7 +85,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
     const visiveis = todas.filter(f => semNevoa || f.properties.q <= tempo);
     if (!forcar && visiveis.length === contagem) return;
     contagem = visiveis.length;
-    mapa.getSource('vila')?.setData(colecao(visiveis));
+    atualizarFeicoes(mapa, 'vila', colecao(visiveis));
   }
   function agendarCenario() {
     if (pendente) return;
@@ -99,7 +100,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
       todas = feicoesDaCampanha(m, raio, entrada => porItem.get(entrada.item)).features;
     } else todas = [];
     aplicarCenario(true);
-    mapa.getSource('campanha-pontos')?.setData(m ? colecao(m.pontos.map(p => ({type: 'Feature', geometry: {type: 'Point', coordinates: p.ponto},
+    atualizarFeicoes(mapa, 'campanha-pontos', m ? colecao(m.pontos.map(p => ({type: 'Feature', geometry: {type: 'Point', coordinates: p.ponto},
       properties: {id: p.id, nome: p.nome, registro_id: p.registro_id ?? null, qualidade: p.qualidade, base: p.base ?? ''}}))) : vazio);
   }
 
@@ -125,7 +126,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
         }
       });
     }
-    mapa.getSource('campanha-rotas')?.setData(colecao(rotas));
+    atualizarFeicoes(mapa, 'campanha-rotas', colecao(rotas));
     const posicoes = posicoesEm(m.trechos.filter(t => !t.personagens.every(id => ocultos.has(id))), tempo, raio);
     // Fichas no mesmo lugar abrem em leque (cerca de 20 pés) para não se esconderem.
     const grupos = new Map();
@@ -136,7 +137,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
       const ang = (lote.indexOf(id) / lote.length) * 2 * Math.PI, d = 6;
       return [ponto[0] + Math.cos(ang) * d / (raio * Math.cos(ponto[1] * Math.PI / 180) * Math.PI / 180), ponto[1] + Math.sin(ang) * d / (raio * Math.PI / 180)];
     };
-    mapa.getSource('campanha-fichas')?.setData(colecao([...posicoes].filter(([id]) => !ocultos.has(id)).map(([id, p]) => ({
+    atualizarFeicoes(mapa, 'campanha-fichas', colecao([...posicoes].filter(([id]) => !ocultos.has(id)).map(([id, p]) => ({
       type: 'Feature', geometry: {type: 'Point', coordinates: leque(id, p.ponto)},
       properties: {nome: m.personagens[id].nome, inicial: m.personagens[id].nome[0], cor: m.personagens[id].cor,
         estado: p.andando ? 'Em marcha · ' + (p.trecho.modo === 'carroca' ? 'carroça' : p.trecho.modo === 'a_pe' ? 'a pé' : p.trecho.modo) + ', ritmo ' + p.trecho.ritmo + ' · ' + distanciaTexto(p.trecho.distancia.valor)
@@ -163,7 +164,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir}) {
       botao.type = 'button'; botao.title = 'Mostrar ou ocultar ' + nome.toLowerCase();
       botao.onclick = () => {
         escondidos.has(nome) ? escondidos.delete(nome) : escondidos.add(nome);
-        for (const id of camadas) mapa.getLayer(id) && mapa.setLayoutProperty(id, 'visibility', escondidos.has(nome) ? 'none' : 'visible');
+        definirVisibilidade(mapa, camadas, !escondidos.has(nome));
         legendar();
       };
       legenda.append(botao);
