@@ -1,9 +1,5 @@
-// Arte única do Atlas: o mesmo desenho da aventura solo. As camadas (cores, sombras, zooms) vêm de
-// dados/estilo.js, gerado do projeto web por preparar.mjs; aqui ficam só as formas e a paleta.
-// A origem de cada trecho está no projeto web (toril-geografia.ts e cartografia.ts); preparar.mjs
-// confere as impressões abaixo e avisa quando a origem mudar, para o desenho não divergir.
-export const ORIGEM_WEB = {contornoDeCopa:'7efc032baa5a2ce5b385370b3fc1f431f7adbd12', coresAtlas:['#ffbf75', '#ff907e', '#9fbaff', '#eca6e9', '#80deaf']};
-export const CORES_ATLAS = ORIGEM_WEB.coresAtlas;
+// Formas e paleta compartilhadas pelas plataformas do Atlas.
+export const CORES_ATLAS = ['#ffbf75', '#ff907e', '#9fbaff', '#eca6e9', '#80deaf'];
 
 const PES = 0.3048, RAD = Math.PI / 180;
 
