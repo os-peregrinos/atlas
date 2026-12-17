@@ -21,5 +21,5 @@
 
 1. Valide com node --test testes/*.test.mjs. Teste o site e o MCP quando o contrato mudar.
 2. Atualize a versão e a URL de download em atlas/module.json. Execute node preparar.mjs no Windows com Node 24.
-3. Confira o manifesto na raiz do ZIP, os créditos, a lista de arquivos, a integridade do pacote e a ausência de dados da mesa. Preserve os pacotes publicados.
+3. Confira o manifesto na raiz do ZIP, os créditos, a lista de arquivos, a integridade do pacote e a ausência de dados da mesa. Mantenha em pacotes/ só o ZIP da versão atual e confira que ele abre como ZIP de verdade (zipfile.ZipFile), nunca um tar renomeado.
 4. Verifique abertura e fechamento da janela, sincronização com e sem alteração, permissões, relógio e reabertura do mundo. Diferencie testes simulados de homologação na mesa.
