@@ -1,6 +1,6 @@
 import { mkdirSync, copyFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 process.chdir(dirname(fileURLToPath(import.meta.url)));
 
@@ -38,4 +38,4 @@ if (copa !== ORIGEM_WEB.contornoDeCopa || cores !== JSON.stringify(ORIGEM_WEB.co
 const { execFileSync } = await import('node:child_process');
 const { version } = JSON.parse(ler('atlas/module.json'));
 mkdirSync('pacotes', {recursive:true});
-execFileSync('tar.exe', ['-a', '-cf', 'pacotes/atlas-' + version + '.zip', '-C', 'atlas', 'module.json','atlas.css','atlas.js','modulo.js','nucleo.js','mapa.js','persistencia.js','registros.js','campanha-mapa.js','trajetos.js','arte.js','calendario.js','ferramentas.js','mundos.js','dados']);
+execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-cf', 'pacotes/atlas-' + version + '.zip', '-C', 'atlas', 'module.json','atlas.css','atlas.js','modulo.js','nucleo.js','mapa.js','persistencia.js','registros.js','campanha-mapa.js','trajetos.js','arte.js','calendario.js','ferramentas.js','mundos.js','dados']);
