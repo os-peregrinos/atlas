@@ -96,7 +96,9 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       const grupo = trecho.personagens.filter(id => !ocultos.has(id));
       grupo.forEach(id => {
         const pos = ids.indexOf(id) - (ids.length - 1) / 2;
-        const props = {cor: m.personagens[id].cor, faixa: pos, id: trecho.id+'/'+id, tipoVia: trecho.tipo_via};
+        const props = {cor: m.personagens[id].cor, faixa: pos, id: trecho.id+'/'+id, via: trecho.tipo_via};
+        // O percurso da campanha é sempre uma linha contínua: o tipo de via fica só como informação,
+        // para as camadas de trilha e fora de via (tracejadas, da aventura solo) não quebrarem a linha.
         const progresso = Math.min(1, Math.max(0, (tempo - trecho.inicio) / Math.max(1, trecho.fim - trecho.inicio)));
         if (tempo <= trecho.inicio) rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: trecho.caminho}, properties: {...props, classe:'via_de_referencia'}});
         else if (tempo >= trecho.fim) rotas.push({type: 'Feature', geometry: {type: 'LineString', coordinates: trecho.caminho}, properties: {...props, classe:'registrada'}});
