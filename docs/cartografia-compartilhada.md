@@ -18,6 +18,10 @@ O estilo de Toril define as fontes, os filtros e a ordem das camadas. A função
 
 O teste testes/arquitetura.test.mjs falha se um adaptador criar mapa, camada, fonte ou estilo próprios, se a matemática voltar a se duplicar ou se o pacote não for um ZIP válido só da versão atual.
 
+## Atualização por cena ou evento
+
+A [skill de cartografia contínua](../.agents/skills/atlas-cartografia-continua/SKILL.md) é a regra de autoria para as duas projeções: viagens da Aventura Solo no Web e episódios/eventos no Foundry. Os adaptadores projetam o recorte autorizado da campanha; ambos reutilizam a arte, a câmera e o estilo do motor. Não confundir a fonte narrativa de uma feição com sua primeira revelação.
+
 ## Entrada do motor
 
 - O segundo argumento identifica a campanha e a perspectiva. O mundo padrão é Toril. As preferências ficam no navegador, separadas por campanha e usuário ou ponto de vista.

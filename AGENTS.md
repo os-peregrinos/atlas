@@ -1,5 +1,9 @@
 # Guia de desenvolvimento do Atlas
 
+## Cartografia contínua por cena ou evento
+
+- Antes de registrar, importar ou revisar cena ou evento com efeito espacial, aplique a [skill de cartografia contínua](.agents/skills/atlas-cartografia-continua/SKILL.md). A regra vale para as projeções da Aventura Solo Web e do Foundry; os dados permanecem na campanha.
+
 ## Responsabilidades
 
 - Apenas mudanças estruturais ou funcionais justificam uma nova versão do módulo. Novos lugares, posições, informações e correções dentro do contrato vigente são dados da campanha. Propague essas mudanças em tempo real sem recompilar, reinstalar ou reiniciar o Atlas. Preserve a última versão válida quando a fonte estiver inconsistente.
