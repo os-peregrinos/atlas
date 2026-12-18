@@ -14,7 +14,7 @@ export const toril = {
     'Personagens':['grupo-pontos','grupo-nomes'],
     'Construções':['sombra-edificios-vila','silhuetas-vila','aguas-sombra-vila','tinta-edificios-vila','cumeeiras-vila','patios-vila','clareiras-vila','tinta-areas-vila','cercas-vila','mouroes-vila'],
     'Colinas':['colinas-vila','topo-colinas-vila','relevo-vila','bordas-colinas-vila','hachuras-colinas-vila','taludes-vila','hachuras-taludes-vila'],
-    'Caminhos locais':['estradas-vila','trilhas-vila','tinta-patios-vila','margens-viarias-vila','tinta-vias-vila','ligacoes-viarias-vila'],
+    'Caminhos locais':['estradas-vila','trilhas-vila','tinta-patios-vila','tinta-vias-vila','margens-viarias-vila','ligacoes-viarias-vila'],
     'Vegetação local':['tinta-mata-vila','mata-vila','sombra-copas-vila','tinta-copas-vila','copas-vila','luz-copas-vila','grama-vila','lavouras-vila','sulcos-vila','divisas-lavouras-vila']
   }
 };
