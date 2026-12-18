@@ -130,3 +130,36 @@ export function procurar(codice, termo, categoria = null) {
     || normalizar(f.nome).includes(t)
     || normalizar(f.resumo + ' ' + f.historico.map(h => h.descricao).join(' ')).includes(t)));
 }
+
+// Junta as visões de vários personagens do mesmo jogador num diário só: cada entrada guarda quem a viu.
+export function juntarVisoes(visoes) {
+  const nomeCurto = v => v.nome.split(' ')[0];
+  const registros = new Map();
+  for (const v of visoes) for (const r of v.registros) {
+    const atual = registros.get(r.id) ?? {...r, historico:[]};
+    for (const h of r.historico ?? []) {
+      const igual = atual.historico.find(x => x.data === h.data && x.horario === h.horario && x.descricao === h.descricao);
+      if (igual) { if (!igual.quem.includes(nomeCurto(v))) igual.quem.push(nomeCurto(v)); }
+      else atual.historico.push({...h, quem:[nomeCurto(v)]});
+    }
+    registros.set(r.id, atual);
+  }
+  const mapas = visoes.map(v => v.mapa).filter(Boolean);
+  const unir = (lista, chave) => { const vistos = new Map(); for (const x of lista) vistos.set(chave(x), x); return [...vistos.values()]; };
+  const mapa = mapas.length ? {
+    ...mapas[0],
+    inicio:Math.min(...mapas.map(m => m.inicio)), fim:Math.max(...mapas.map(m => m.fim)),
+    personagens:Object.assign({}, ...mapas.map(m => m.personagens)),
+    pontos:unir(mapas.flatMap(m => m.pontos), p => p.id),
+    areas:unir(mapas.flatMap(m => m.areas ?? []), a => a.id),
+    linhas:unir(mapas.flatMap(m => m.linhas ?? []), l => l.id),
+    arvores:unir(mapas.flatMap(m => m.arvores ?? []), a => JSON.stringify(a.ponto)),
+    trechos:unir(mapas.flatMap(m => m.trechos), t => t.id),
+    eventos:unir(mapas.flatMap(m => m.eventos), e => e.ordem).sort((a, b) => a.minuto - b.minuto || a.ordem - b.ordem)
+  } : null;
+  return {
+    tipo:'grupo', diario:'grupo:'+visoes.map(v => v.diario).join('+'),
+    nome:visoes.map(nomeCurto).join(' e '), ate_episodio:Math.max(...visoes.map(v => v.ate_episodio ?? 0)),
+    registros:[...registros.values()], mapa
+  };
+}

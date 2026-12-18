@@ -4,6 +4,7 @@ import { consultar, sincronizar } from './persistencia.js';
 import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
 import { consultarRegistros, sincronizarRegistros, montarRegistros } from './registros.js';
+import { juntarVisoes } from './codice.js';
 
 class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
@@ -31,7 +32,13 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     const estado = secao.querySelector('.estado');
 
     // Visões: o mestre vê a sua e a de cada personagem; o jogador, só as dos seus personagens.
-    const ordenar = lista => lista.sort((a,b)=>a.tipo==='mestre' ? -1 : b.tipo==='mestre' ? 1 : a.nome.localeCompare(b.nome,'pt'));
+    // Quem joga com mais de um personagem ganha também o diário conjunto deles.
+    const ordenar = lista => {
+      lista.sort((a,b)=>a.tipo==='mestre' ? -1 : b.tipo==='mestre' ? 1 : a.nome.localeCompare(b.nome,'pt'));
+      const meus = lista.filter(v=>v.tipo==='personagem');
+      if (!gm && meus.length>1) lista.push(juntarVisoes(meus));
+      return lista;
+    };
     let visoes = ordenar(consultarRegistros());
     let atual = visoes[0] ?? null;
     const seletor = document.createElement('select');
@@ -39,7 +46,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     seletor.className = 'visao';
     cabecalho.append(seletor);
     const preencher = () => {
-      seletor.replaceChildren(...visoes.map(v=>new Option(v.tipo==='mestre' ? 'Olho do Mestre' : v.nome, v.diario)));
+      seletor.replaceChildren(...visoes.map(v=>new Option(v.tipo==='mestre' ? 'Olho do Mestre' : v.tipo==='grupo' ? v.nome+' (juntos)' : v.nome, v.diario)));
       if (atual) seletor.value = atual.diario;
       seletor.hidden = visoes.length<2;
     };
@@ -109,7 +116,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       const liberarCalendario = acompanharCalendario(secao,obterMundo(atlas?.mundo).calendario);
       if (liberarCalendario) liberacoes.push(liberarCalendario);
       let ultima = inicial;
-      estado.textContent = inicial ? 'Diário · revisão '+inicial : 'Aguardando cartografia';
+      estado.textContent = inicial ? 'Mapa regional · edição '+inicial : '';
       const atualizar = ()=>{
         try {
           const atual = consultar();
@@ -117,7 +124,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
           secao.dispatchEvent(new CustomEvent('atlas:atualizar',{detail:atual.atlas}));
           if (estado.textContent.startsWith('Sincronizado')) {
             ultima = atual.revisao;
-            estado.textContent += ' · revisão '+ultima;
+            estado.textContent += ' · edição '+ultima;
           }
         } catch (erro) { estado.textContent = 'Última cópia mantida · '+erro.message; }
       };

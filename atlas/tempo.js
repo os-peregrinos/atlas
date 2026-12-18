@@ -6,6 +6,15 @@ const criar = (etiqueta, classe) => {
   return no;
 };
 
+// Períodos do dia no mundo, a partir dos minutos desde a meia-noite.
+const periodos = [[0,'Noite','fa-moon'],[300,'Alvorada','fa-cloud-sun'],[420,'Manhã','fa-sun'],[720,'Meio-dia','fa-sun'],
+  [840,'Tarde','fa-sun'],[1080,'Crepúsculo','fa-cloud-moon'],[1200,'Noite','fa-moon']];
+export function periodoDoDia(minutos) {
+  const m = ((Math.round(minutos) % 1440) + 1440) % 1440;
+  const [, nome, icone] = periodos.filter(([inicio]) => m >= inicio).pop();
+  return {nome, icone};
+}
+
 export function controleDeTempo({rotulo, intervalo = 110, passo = 1}) {
   const raiz = criar('div', 'controle-tempo');
   const jogar = criar('button', 'jogar');

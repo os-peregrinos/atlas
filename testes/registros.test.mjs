@@ -83,3 +83,20 @@ test('observadores indicados por nome veem o diário sem virar donos da ficha e 
   assert.deepEqual(diarioSem.ownership, {default:0, u2:2});
   await assert.rejects(sincronizarRegistros(dados(['Quem?'])), /não encontrado/);
 });
+
+test('o mestre não recebe o resumo de fichas que seguem em capítulos posteriores nem frases de bastidor',async()=>{
+  const r = await projetarRegistros(await montar(), {ateEpisodio:1});
+  const velha = r.mestre.find(x=>x.nome==='Velha Vendedora'), espada = r.mestre.find(x=>x.nome==='Espada');
+  assert.equal(velha.resumo, '');
+  assert.equal(espada.resumo, 'Visão do mestre de Espada');
+  const {doMundo} = await import('../registros.mjs');
+  assert.equal(doMundo('Ela vende pães. Aparece no Episódio 1 do dossiê. Some à noite.'), 'Ela vende pães. Some à noite.');
+});
+
+test('o mapa gravado não leva a justificativa de bastidor',async()=>{
+  const r = await projetarRegistros(await montar(), {ateEpisodio:1});
+  for (const m of [r.mapa, ...r.personagens.map(p=>p.mapa)].filter(Boolean)) {
+    assert.ok(m.pontos.every(p=>!('base' in p) || p.base===undefined));
+    assert.ok(m.trechos.every(t=>!('fonte' in t) || t.fonte===undefined));
+  }
+});

@@ -1,6 +1,6 @@
 // Diário consultável: rostos, lugares, achados, escritos e demais fichas, por personagem.
 // O mestre vê tudo; cada jogador só vê o diário do seu personagem (observador, sem editar).
-import { tipos, ordemDosTipos, montarCodice, procurar } from './codice.js';
+import { tipos, ordemDosTipos, montarCodice, procurar, normalizar as normal } from './codice.js';
 const chave = 'registros';
 const rotulos = Object.fromEntries(Object.entries(tipos).map(([k, t]) => [k, t.rotulo]));
 const normalizar = texto => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}' ]/gu,'').trim().toLowerCase();
@@ -76,7 +76,21 @@ const criar = (etiqueta, classe, texto) => {
 };
 const icone = (classe, extra = '') => { const i = criar('i', 'fa-solid '+classe+(extra ? ' '+extra : '')); i.setAttribute('aria-hidden','true'); return i; };
 const botao = (classe, ...filhos) => { const b = criar('button', classe); b.type = 'button'; b.append(...filhos); return b; };
-const selo = (tipo, grande = false) => { const s = criar('span', 'selo cor-'+tipo.cor+(grande ? ' grande' : '')); s.append(icone(tipo.icone)); return s; };
+// Retrato: a ficha de ator do Foundry com o mesmo nome, se o usuário puder vê-la.
+const atorDe = ficha => {
+  if (!['npc','criatura','divindade'].includes(ficha.categoria)) return null;
+  const ator = globalThis.game?.actors?.find?.(a => normal(a.name) === normal(ficha.nome));
+  return ator && ator.testUserPermission?.(game.user, 'LIMITED') ? ator : null;
+};
+const selo = (ficha, grande = false) => {
+  const tipo = ficha.tipo, s = criar('span', 'selo cor-'+tipo.cor+(grande ? ' grande' : ''));
+  const img = atorDe(ficha)?.img;
+  if (img && !/mystery-man/.test(img)) { const i = criar('img'); i.src = img; i.alt = ''; s.append(i); s.classList.add('retrato'); }
+  else s.append(icone(tipo.icone));
+  return s;
+};
+// Ordem do códice: o que está em jogo (missões) primeiro.
+const ordemCodice = ['missao', ...ordemDosTipos.filter(c => c !== 'missao')];
 
 // Monta o diário de uma visão (a do mestre ou a de um personagem). Devolve {liberar, abrir}.
 export function montarRegistros(raiz, visao) {
@@ -97,40 +111,56 @@ export function montarRegistros(raiz, visao) {
   const todasNovas = codice.placar.novidades === codice.fichas.length;
 
   painel.append(criar('h2', '', visao.tipo === 'mestre' ? 'Diário do Mestre' : 'Diário de ' + visao.nome));
-  const placar = criar('div', 'placar');
-  for (const [rotulo, valor, ic] of [['Rostos', codice.placar.rostos, 'fa-user'], ['Lugares', codice.placar.lugares, 'fa-location-dot'],
-    ['Achados', codice.placar.achados, 'fa-gem'], ['Missões', codice.placar.missoes, 'fa-flag'], ['Pistas', codice.placar.pistas, 'fa-ear-listen']]) {
-    if (!valor) continue;
-    const item = criar('span', ''); item.title = rotulo;
-    item.append(icone(ic), criar('b', '', String(valor)), criar('small', '', rotulo));
-    placar.append(item);
-  }
+  const pistas = codice.fichas.flatMap(f => f.pistas.map(p => ({...p, ficha:f.id})));
   const busca = criar('input'); busca.type = 'search'; busca.placeholder = 'Procurar no diário';
   const filtros = criar('div', 'registros-filtros');
   const grade = criar('div', 'cartas');
   const ficha = criar('article', 'registros-detalhe'); ficha.hidden = true;
-  painel.append(placar, busca, filtros, grade, ficha);
+  painel.append(busca, filtros, grade, ficha);
 
   let categoria = null, trilha = [];
   const pintar = () => {
-    const presentes = ordemDosTipos.filter(c => codice.fichas.some(f => f.categoria === c));
-    filtros.replaceChildren(...[null, ...presentes].map(c => {
-      const qtd = c ? codice.fichas.filter(f => f.categoria === c).length : codice.fichas.length;
-      const b = botao('filtro', icone(c ? tipos[c].icone : 'fa-book-open'), criar('span', '', (c ? tipos[c].rotulo : 'Tudo')+' '+qtd));
+    const presentes = ordemCodice.filter(c => codice.fichas.some(f => f.categoria === c));
+    const opcoes = [null, ...presentes, ...(pistas.length ? ['pistas'] : [])];
+    filtros.replaceChildren(...opcoes.map(c => {
+      const qtd = c === 'pistas' ? pistas.length : c ? codice.fichas.filter(f => f.categoria === c).length : codice.fichas.length;
+      const rotulo = c === 'pistas' ? 'Pistas' : c ? tipos[c].rotulo : 'Tudo';
+      // Filtros compactos: ícone e contagem; o selecionado mostra também o nome.
+      const b = botao('filtro', icone(c === 'pistas' ? 'fa-ear-listen' : c ? tipos[c].icone : 'fa-book-open'),
+        criar('span', 'nome', rotulo), criar('b', '', String(qtd)));
+      b.title = rotulo;
       b.setAttribute('aria-pressed', String(categoria === c));
       b.onclick = () => { categoria = c; pintar(); };
       return b;
     }));
+    if (categoria === 'pistas') {
+      const termo = normal(busca.value);
+      const lista = pistas.filter(p => !termo || normal(p.texto + ' ' + codice.ficha(p.ficha).nome).includes(termo));
+      grade.replaceChildren(...lista.map(p => {
+        const f = codice.ficha(p.ficha);
+        const texto = criar('span', 'texto');
+        texto.append(criar('b', '', p.texto), criar('small', '', p.tipo + ' · ' + f.nome));
+        const s = criar('span', 'selo cor-'+(p.tipo === 'Sussurro' ? 'magia' : 'rosto')); s.append(icone(p.tipo === 'Sussurro' ? 'fa-ear-listen' : 'fa-circle-question'));
+        const carta = botao('carta pista-carta', s, texto);
+        carta.onclick = () => abrir(p.ficha, true);
+        return carta;
+      }));
+      if (!lista.length) grade.append(criar('p', 'vazio', 'Nenhuma pista com essas palavras.'));
+      return;
+    }
     const vistas = procurar(codice, busca.value, categoria)
-      .sort((a, b) => ordemDosTipos.indexOf(a.categoria)-ordemDosTipos.indexOf(b.categoria) || a.nome.localeCompare(b.nome, 'pt'));
-    grade.replaceChildren(...vistas.map(f => {
+      .sort((a, b) => ordemCodice.indexOf(a.categoria)-ordemCodice.indexOf(b.categoria) || a.nome.localeCompare(b.nome, 'pt'));
+    let grupoAtual = null;
+    grade.replaceChildren(...vistas.flatMap(f => {
+      const titulo = !categoria && f.categoria !== grupoAtual ? [criar('h5', 'grupo-cartas', tipos[f.categoria].rotulo)] : [];
+      grupoAtual = f.categoria;
       const texto = criar('span', 'texto');
       const nome = criar('b', '', f.nome);
       if (f.nova && !todasNovas) nome.append(criar('em', 'descoberta', 'Descoberta'));
       texto.append(nome, criar('small', '', f.tipo.um + (f.primeira ? ' · ' + f.primeira.replace(/ de \d+ CV/, '') : '')));
-      const carta = botao('carta cor-'+f.tipo.cor, selo(f.tipo), texto);
+      const carta = botao('carta cor-'+f.tipo.cor, selo(f), texto);
       carta.onclick = () => abrir(f.id, true);
-      return carta;
+      return [...titulo, carta];
     }));
     if (!vistas.length) grade.append(criar('p', 'vazio', 'Nada anotado com esse nome.'));
   };
@@ -153,8 +183,14 @@ export function montarRegistros(raiz, visao) {
     const topo = criar('div', 'topo');
     const nomes = criar('div', '');
     nomes.append(criar('h3', '', f.nome), criar('p', 'subtitulo cor-'+f.tipo.cor, f.tipo.um + (f.situacao ? ' · ' + f.situacao.replace(/\.$/, '') : '')));
-    topo.append(selo(f.tipo, true), nomes);
+    topo.append(selo(f, true), nomes);
     ficha.append(topo);
+    const ator = atorDe(f);
+    if (ator) {
+      const abrirAtor = botao('ver-mapa', icone('fa-id-card'), criar('span', '', 'Abrir ficha'));
+      abrirAtor.onclick = () => ator.sheet?.render(true);
+      ficha.append(abrirAtor);
+    }
     if (f.resumo) ficha.append(criar('p', 'resumo', f.resumo));
     const fatos = criar('dl', 'fatos');
     const fato = (rotulo, valor) => { if (valor) fatos.append(criar('dt', '', rotulo), criar('dd', '', valor)); };
@@ -192,6 +228,7 @@ export function montarRegistros(raiz, visao) {
         const marcas = [h.momento, h.certeza !== 'Visto' ? h.certeza : ''].filter(Boolean).join(' · ');
         if (marcas) cab.append(criar('small', '', ' · ' + marcas));
         linha.append(cab, criar('p', '', h.descricao));
+        if (h.quem?.length) linha.append(criar('small', 'quem', 'Visto por ' + h.quem.join(' e ')));
         if (h.lugar && h.lugar !== f.id) linha.append(chip(h.lugar));
         else if (h.local && !h.lugar) linha.append(criar('small', 'onde', h.local));
         ficha.append(linha);
@@ -210,18 +247,18 @@ export function montarRegistros(raiz, visao) {
   function abrir(id, recomecar) {
     if (!codice.ficha(id)) return;
     trilha = recomecar ? [id] : [...trilha, id];
-    grade.hidden = filtros.hidden = busca.hidden = placar.hidden = true;
+    grade.hidden = filtros.hidden = busca.hidden = true;
     ficha.hidden = false;
     desenhar();
   }
   function fecharFicha() {
     trilha = [];
     ficha.hidden = true;
-    grade.hidden = filtros.hidden = busca.hidden = placar.hidden = false;
+    grade.hidden = filtros.hidden = busca.hidden = false;
   }
   entregar.abrir = (id, nome) => {
     if (codice.ficha(id)) return abrir(id, true);
-    grade.hidden = filtros.hidden = busca.hidden = placar.hidden = true;
+    grade.hidden = filtros.hidden = busca.hidden = true;
     ficha.hidden = false;
     const voltar = botao('voltar', icone('fa-arrow-left'), criar('span', '', 'Todas as fichas'));
     voltar.onclick = fecharFicha;

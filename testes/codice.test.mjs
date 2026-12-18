@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { montarCodice, procurar, quando } from '../atlas/codice.js';
+import { montarCodice, procurar, quando, juntarVisoes } from '../atlas/codice.js';
 
 // Dados fictícios: nenhum nome da campanha.
 const h = (horario, local, descricao, extra = {}) => ({episodio:1, data:'3 de Mês de 1 CV', horario, local, tipo:'Aparição', certeza:'Confirmado', descricao, ...extra});
@@ -53,4 +53,18 @@ test('nada do que o diário e o mapa escrevem na tela é de bastidor', () => {
     const achados = literais.filter(l => proibidas.test(l) && !/^[\w.:/-]+$/.test(l) && !/\.json|application\/json/.test(l));
     assert.deepEqual(achados, [], nome);
   }
+});
+
+test('junta dois personagens do mesmo jogador e diz quem viu cada coisa', () => {
+  const mapa = (id, t) => ({inicio:t, fim:t+10, personagens:{[id]:{nome:id, cor:'#fff'}}, pontos:[{id:'p'+t}], areas:[], linhas:[], arvores:[],
+    trechos:[{id:'t'+t}], eventos:[{ordem:t, minuto:t}]});
+  const a = {tipo:'personagem', diario:'a', nome:'Ana Alfa', ate_episodio:1, registros:[registros[2]], mapa:mapa('a', 10)};
+  const b = {tipo:'personagem', diario:'b', nome:'Beto Beta', ate_episodio:1, registros:[registros[2], registros[3]], mapa:mapa('b', 30)};
+  const j = juntarVisoes([a, b]);
+  assert.equal(j.nome, 'Ana e Beto');
+  assert.deepEqual(j.registros.map(r => r.id).sort(), ['n1', 'n2']);
+  assert.deepEqual(j.registros.find(r => r.id === 'n1').historico[0].quem, ['Ana', 'Beto']);
+  assert.deepEqual([j.mapa.inicio, j.mapa.fim, j.mapa.trechos.length, Object.keys(j.mapa.personagens).length], [10, 40, 2, 2]);
+  const c = montarCodice(j.registros, {ateEpisodio:1});
+  assert.deepEqual(c.ficha('n1').historico[0].quem, ['Ana', 'Beto']);
 });

@@ -82,17 +82,21 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     dia:trechos[0] ? {dia:trechos[0].inicio.momento.dia, mes:trechos[0].inicio.momento.mes, ano:trechos[0].inicio.momento.ano} : null,
     personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
       .map((p, i) => [p.id, {nome:p.titulo, cor:cores[i % cores.length]}])),
-    pontos:pontos.map(({id, nome, local_id, ponto, qualidade, base}) => ({id, nome, registro_id:local_id, ponto, qualidade, base:nomeJogador ? undefined : base})),
+    pontos:pontos.map(({id, nome, local_id, ponto, qualidade}) => ({id, nome, registro_id:local_id, ponto, qualidade})),
     visao_pes:rotas.visao_pes,
-    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade, base:nomeJogador ? undefined : base})),
-    linhas:linhas.map(({id, nome, tipo, local_id, caminho, cenario, visao_pes, qualidade, base}) => ({id, nome, tipo, registro_id:local_id, caminho, cenario, visao_pes, qualidade, base:nomeJogador ? undefined : base})),
-    arvores:nomeJogador ? arvores.map(({ponto,raio_pes,tipo,visao_pes})=>({ponto,raio_pes,tipo,visao_pes})) : arvores,
-    trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte}) => ({
-      id, personagens, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno, fonte:nomeJogador ? undefined : fonte,
+    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, cenario, visao_pes, qualidade})),
+    linhas:linhas.map(({id, nome, tipo, local_id, caminho, cenario, visao_pes, qualidade}) => ({id, nome, tipo, registro_id:local_id, caminho, cenario, visao_pes, qualidade})),
+    arvores:arvores.map(({ponto,raio_pes,tipo,visao_pes})=>({ponto,raio_pes,tipo,visao_pes})),
+    trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno}) => ({
+      id, personagens, de, para, caminho, ritmo, modo, tipo_via, terreno,
+      distancia:{valor:distancia?.valor, unidade:distancia?.unidade, qualidade:distancia?.qualidade},
       inicio:minutos(inicio.momento.hora), fim:minutos(fim.momento.hora)})),
     eventos:eventos.map(e => ({ordem:e.ordem, titulo:e.titulo, minuto:e.hora*60+(e.minuto||0), local:e.local, resumo:e.resumo}))
   };
 }
+
+const bastidor = /epis[oó]dio|dossi[eê]|cronologia|transcri|minutagem|v[ií]deo|youtube|\bjson\b|estimativa de mesa|toril gis/i;
+export const doMundo = texto => String(texto ?? '').split(/(?<=[.!?])\s+/).filter(f => f && !bastidor.test(f)).join(' ').trim();
 
 export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   const jogadores = await lerPasta(raiz, 'Personagens dos Jogadores');
@@ -123,11 +127,14 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
         episodio:h.revelacao.episodio, data:h.revelacao.data.texto, horario:h.revelacao.horario.texto,
         local:h.revelacao.local ?? null, tipo:h.tipo, certeza:h.certeza, descricao:h.descricao
       });
+      // Visão geral, estado e rumores descrevem a ficha inteira, de todos os capítulos: só seguem quando nada
+      // dela passa do capítulo gravado. Frases de bastidor ("episódio", "dossiê"...) nunca seguem.
+      const completa = entradas.length === (d.historico ?? []).length;
       mestre.push({
         id:d.id, categoria, nome:d.titulo,
-        resumo:d.visao_geral ?? '', situacao:d.estado_atual?.situacao?.texto ?? '',
-        localizacao:d.estado_atual?.localizacao_atual?.texto ?? '',
-        rumores:(d.rumores ?? []).map(r => ({tipo:r.tipo, texto:r.texto})),
+        resumo:completa ? doMundo(d.visao_geral) : '', situacao:completa ? doMundo(d.estado_atual?.situacao?.texto) : '',
+        localizacao:completa ? doMundo(d.estado_atual?.localizacao_atual?.texto) : '',
+        rumores:completa ? (d.rumores ?? []).map(r => ({tipo:r.tipo, texto:doMundo(r.texto)})).filter(r => r.texto) : [],
         historico:entradas.map(resumo)
       });
       for (const [id, destino] of porPersonagem) {
