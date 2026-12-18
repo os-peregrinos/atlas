@@ -42,7 +42,8 @@ test('feitos só listam marcos alcançados, com a data de quando foram', () => {
 test('cartão do chat escapa o texto', () => {
   const html = cartaoDoChat({icone:'fa-ear-listen', rotulo:'Rumor', titulo:'<b>x</b>', linhas:['a & b', ''], rodape:'Do diário'});
   assert.ok(html.includes('&lt;b&gt;x&lt;/b&gt;') && html.includes('a &amp; b') && !html.includes('<b>x'));
-  assert.equal((html.match(/<p>/g) ?? []).length, 1);
+  assert.equal((html.match(/<p[ >]/g) ?? []).length, 1);
+  assert.ok(html.includes('<p style="color:#2b2117">'), 'o texto leva tinta escura própria');
 });
 
 test('tempo de viagem segue os ritmos de marcha', () => {

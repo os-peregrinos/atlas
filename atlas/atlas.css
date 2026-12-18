@@ -335,6 +335,11 @@
 .atlas-cartao h3 { margin:3px 0; border:0; font-size:15px; color:#10282f; }
 .atlas-cartao p { margin:3px 0; font-size:13px; line-height:1.35; }
 .atlas-cartao footer { margin-top:4px; font:italic 11px Georgia,serif; color:#6b5a38; }
+/* No chat o tema escuro do Foundry pinta o texto de claro: o cartão fixa a tinta escura em tudo que leva dentro. */
+.chat-message .message-content .atlas-cartao, .chat-message .message-content .atlas-cartao :is(p,span,b,strong,em,small,li,div) { color:#2b2117 !important; }
+.chat-message .message-content .atlas-cartao h3 { color:#10282f !important; }
+.chat-message .message-content .atlas-cartao :is(header,header *,footer,footer *) { color:#5a4526 !important; }
+.chat-message .message-content .atlas-cartao i { color:#7a2e22 !important; }
 
 /* Na última jornada: cartão de pergaminho sobre o mapa e a faixa no topo do diário. */
 .peregrinos-atlas .jornada-cartao { position:absolute; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(12,18,20,.55); backdrop-filter:blur(1.5px); }

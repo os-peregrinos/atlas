@@ -79,11 +79,12 @@ export function feitos(codice, mapa = null) {
 // Cartão do chat: HTML com o texto escapado. Só leva o que quem compartilha está vendo.
 const escapar = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 export function cartaoDoChat({icone, rotulo, titulo, linhas = [], rodape = ''}) {
-  return '<div class="atlas-cartao">'
-    + '<header><i class="fa-solid ' + escapar(icone) + '"></i><span>' + escapar(rotulo) + '</span></header>'
-    + '<h3>' + escapar(titulo) + '</h3>'
-    + linhas.filter(Boolean).map(l => '<p>' + escapar(l) + '</p>').join('')
-    + (rodape ? '<footer>' + escapar(rodape) + '</footer>' : '')
+  // A tinta vai também no próprio elemento: o tema escuro do chat clareia o texto, e o pergaminho é claro.
+  return '<div class="atlas-cartao" style="color:#2b2117">'
+    + '<header style="color:#5a4526"><i class="fa-solid ' + escapar(icone) + '" style="color:#7a2e22"></i><span style="color:#5a4526">' + escapar(rotulo) + '</span></header>'
+    + '<h3 style="color:#10282f">' + escapar(titulo) + '</h3>'
+    + linhas.filter(Boolean).map(l => '<p style="color:#2b2117">' + escapar(l) + '</p>').join('')
+    + (rodape ? '<footer style="color:#5a4526">' + escapar(rodape) + '</footer>' : '')
     + '</div>';
 }
 
