@@ -162,7 +162,24 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     };
     // Itens que estão de fato na ficha do personagem: só eles ganham o selo "Na bolsa".
     const bolsa = () => new Set(atoresDaVisao().flatMap(a => a.items.map(i => normalizar(i.name))));
+    // Herói: ficha viva e itens do ator, só quando quem consulta pode ver a ficha (mestre ou dono).
+    const heroiDoAtor = nome => {
+      const ator = game.actors.find(a => a.type === 'character' && mesmoNome(a, nome) && (gm || a.isOwner));
+      if (!ator) return null;
+      const fisicos = new Set(['weapon','equipment','consumable','tool','loot','container','backpack']);
+      return {nome:ator.name, img:ator.img, viva:fichaViva(ator, CONFIG.statusEffects ?? []),
+        itens:ator.items.filter(i => fisicos.has(i.type)).map(i => ({nome:i.name, img:i.img, quantidade:i.system?.quantity ?? 1})),
+        abrir:() => ator.sheet?.render(true)};
+    };
+    // Cena do Foundry com o mesmo nome do lugar: só o mestre viaja para ela.
+    const cenaDoLugar = nome => {
+      if (!gm) return null;
+      const cena = game.scenes.find(c => normalizar(c.name) === normalizar(nome));
+      return cena ? () => cena.view() : null;
+    };
     const extrasDoDiario = () => ({
+      heroi:heroiDoAtor,
+      cena:cenaDoLugar,
       bolsa:bolsa(),
       novas,
       compartilhar:async html => {
@@ -192,7 +209,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       cartaoJornada(secao.querySelector('.quadro'), j, {
         abrirDiario:abrirPainel,
         fechar:() => game.user.setFlag('atlas','jornadas',{[diario]:j.capitulo})
-      });
+      }, atual.cenas ?? [], atual.tipo !== 'mestre');
     };
     seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; pintarEmblema(); pintarViva(); contar(); conferirNovidades(false); aplicar(); conferirJornada(); };
     conferirNovidades(!gm);

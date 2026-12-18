@@ -1,5 +1,6 @@
 // Regras de jogo do Atlas, puras (sem Foundry nem DOM): ficha viva, feitos, novidades, cartões do chat e viagem.
 import { PES_POR_MILHA, PES } from './nucleo.js';
+import { romano } from './dom.js';
 
 // Ficha viva: o que o HUD mostra de um ator de personagem (sistema dnd5e), lido ao vivo.
 export function fichaViva(ator, efeitos = []) {
@@ -39,7 +40,9 @@ const marcos = {
   pistas:   {limites:[1, 10, 25, 50, 100], icone:'fa-ear-listen', titulo:n => n === 1 ? 'Ouvido atento' : n + ' pistas', texto:n => 'Juntou ' + n + (n === 1 ? ' pista.' : ' pistas.')},
   cumpridas:{limites:[1, 5, 10, 25], icone:'fa-flag-checkered', titulo:n => n === 1 ? 'Palavra cumprida' : n + ' missões cumpridas', texto:n => 'Cumpriu ' + n + (n === 1 ? ' missão.' : ' missões.')},
   combates: {limites:[1, 5, 10, 25, 50], icone:'fa-khanda', titulo:n => n === 1 ? 'Batismo de aço' : n + ' batalhas', texto:n => 'Sobreviveu a ' + n + (n === 1 ? ' batalha.' : ' batalhas.')},
-  criaturas:{limites:[1, 5, 10, 25], icone:'fa-paw', titulo:n => n === 1 ? 'Primeira fera' : n + ' criaturas no bestiário', texto:n => 'Registrou ' + n + (n === 1 ? ' criatura.' : ' criaturas.')}
+  criaturas:{limites:[1, 5, 10, 25], icone:'fa-paw', titulo:n => n === 1 ? 'Primeira fera' : n + ' criaturas no bestiário', texto:n => 'Registrou ' + n + (n === 1 ? ' criatura.' : ' criaturas.')},
+  cacadas:  {limites:[1, 5, 10, 25], icone:'fa-skull', titulo:n => n === 1 ? 'Primeiro de sua espécie' : 'Caçador de ' + n + ' feras', texto:n => 'Enfrentou ' + n + (n === 1 ? ' espécie de fera em batalha.' : ' espécies de fera em batalha.')},
+  nomes:    {limites:[1, 5, 10], icone:'fa-mask', titulo:n => n === 1 ? 'O nome por trás do rosto' : n + ' nomes revelados', texto:n => 'Descobriu o verdadeiro nome de ' + n + (n === 1 ? ' figura.' : ' figuras.')}
 };
 const cumprida = f => /conclu|cumprid/i.test(f.situacao ?? '');
 const hora = m => String(Math.floor(m / 60)).padStart(2, '0') + 'h' + String(Math.round(m % 60)).padStart(2, '0');
@@ -73,6 +76,11 @@ export function feitos(codice, mapa = null) {
   contar('cumpridas', codice.fichas.filter(f => f.categoria === 'missao' && cumprida(f)).map(f => ({quando:f.primeira})));
   contar('combates', porTipo('combate'));
   contar('criaturas', porTipo('criatura'));
+  const primeiraBatalha = f => [...(f.batalhas ?? [])].sort((a, b) => (a.capitulo ?? 0) - (b.capitulo ?? 0))[0];
+  contar('cacadas', codice.fichas.filter(f => f.categoria === 'criatura' && f.batalhas?.length)
+    .map(f => primeiraBatalha(f)).sort((a, b) => (a.capitulo ?? 0) - (b.capitulo ?? 0)).map(b => ({quando:b.quando})));
+  contar('nomes', codice.fichas.filter(f => f.revelado).sort((a, b) => a.revelado.capitulo - b.revelado.capitulo)
+    .map(f => ({quando:'Capítulo ' + romano(f.revelado.capitulo)})));
   return saida;
 }
 

@@ -100,12 +100,14 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
     return {
       id:r.id, categoria:r.categoria, nome:r.nome, tipo:tipos[r.categoria],
       resumo:r.resumo ?? '', situacao:r.situacao ?? '', localizacao:r.localizacao ?? '',
+      conhecido_como:r.conhecido_como ?? null, revelado:r.revelado ?? null,
+      combate:r.combate ?? [], perfil:r.perfil ?? null, batalhas:[], ecos:r.ecos ?? [],
       primeira: inicio ? quando(inicio) : '',
       ordem: inicio ? (inicio.episodio ?? 0) * 1e5 + (Number.isFinite(minutos(inicio)) ? minutos(inicio) : 0) : Infinity,
       nova: Boolean(ateEpisodio && inicio && inicio.episodio === ateEpisodio),
       historico:[...(r.historico ?? [])].sort(cronologico).map(h => ({...h, quando:quando(h), momento:momento(h.tipo), certeza:certeza(h.certeza),
         lugar:lugarDe(h.local, lugares)?.id ?? null})),
-      pistas:(r.rumores ?? []).map(p => ({tipo:pista(p.tipo), texto:p.texto, de:p.de ?? null, local:p.local ?? null,
+      pistas:(r.rumores ?? []).map(p => ({tipo:pista(p.tipo), capitulo:p.capitulo ?? null, texto:p.texto, de:p.de ?? null, local:p.local ?? null,
         quando:p.quando ?? null, ouvido_por:p.ouvido_por ?? []})),
       objetivo:r.objetivo ?? '', pedido_por:r.pedido_por ?? null, assumida_por:r.assumida_por ?? [],
       ligacoes:[...ligacoes.get(r.id)].map(id => porId.get(id))
@@ -123,6 +125,23 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
     missoes: fichas.filter(f => f.categoria === 'missao').length,
     novidades: fichas.filter(f => f.nova).length
   };
+  // Combates: cada envolvido ("Cabrito Bicéfalo de Jovee e três Crias…") liga as fichas cujo nome aparece nele,
+  // ficando só com os nomes mais longos ("Jovee" não conta dentro de "Cabrito Bicéfalo de Jovee").
+  const lutadores = fichas.filter(f => ['npc','criatura','sociedade','divindade'].includes(f.categoria))
+    .map(f => [normalizar(f.nome), f]).filter(([n]) => n.length >= 4);
+  const quemEsta = texto => {
+    const t = normalizar(texto);
+    const achados = lutadores.filter(([n]) => contem(t, n));
+    return achados.filter(([n]) => !achados.some(([m]) => m !== n && m.includes(n))).map(([, f]) => f);
+  };
+  for (const f of fichas) for (const c of f.combate) {
+    c.ligados = [...new Set((c.envolvidos ?? []).flatMap(quemEsta).map(o => o.id))];
+    for (const id of c.ligados) {
+      const outra = porFicha.get(id);
+      if (!outra.batalhas.some(b => b.ficha === f.id && b.titulo === c.titulo))
+        outra.batalhas.push({ficha:f.id, titulo:c.titulo, quando:c.quando, capitulo:c.capitulo});
+    }
+  }
   return {fichas, ficha:id => porFicha.get(id) ?? null, placar};
 }
 
@@ -139,7 +158,8 @@ export function juntarVisoes(visoes) {
   const nomeCurto = v => v.nome.split(' ')[0];
   const registros = new Map();
   for (const v of visoes) for (const r of v.registros) {
-    const atual = registros.get(r.id) ?? {...r, historico:[], rumores:[]};
+    const atual = registros.get(r.id) ?? {...r, historico:[], rumores:[], ecos:[]};
+    for (const e of r.ecos ?? []) if (!atual.ecos.some(x => x.titulo === e.titulo)) atual.ecos.push(e);
     for (const p of r.rumores ?? []) if (!atual.rumores.some(x => x.texto === p.texto)) atual.rumores.push(p);
     for (const h of r.historico ?? []) {
       const igual = atual.historico.find(x => x.data === h.data && x.horario === h.horario && x.descricao === h.descricao);
@@ -165,6 +185,8 @@ export function juntarVisoes(visoes) {
     tipo:'grupo', diario:'grupo:'+visoes.map(v => v.diario).join('+'),
     nome:visoes.map(nomeCurto).join(' e '), ate_episodio:Math.max(...visoes.map(v => v.ate_episodio ?? 0)),
     registros:[...registros.values()], mapa,
-    jornada:visoes.map(v => v.jornada).filter(Boolean).sort((a, b) => b.capitulo - a.capitulo)[0] ?? null
+    jornada:visoes.map(v => v.jornada).filter(Boolean).sort((a, b) => b.capitulo - a.capitulo)[0] ?? null,
+    herois:visoes.flatMap(v => v.herois ?? (v.heroi ? [v.heroi] : [])),
+    cenas:unir(visoes.flatMap(v => v.cenas ?? []), c => c.capitulo + '|' + c.titulo)
   };
 }

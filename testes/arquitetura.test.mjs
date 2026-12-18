@@ -74,3 +74,15 @@ test('a reprodução do tempo existe uma só vez, em tempo.js, e as duas projeç
     assert.match(fontes.find(([n]) => n === nome)[1], /controleDeTempo\(/, nome + ' deve usar o controle compartilhado');
   }
 });
+
+test('o pacote leva todo módulo importado pelo Atlas', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const lista = readFileSync(new URL('../preparar.mjs', import.meta.url), 'utf8');
+  const pasta = new URL('../atlas/', import.meta.url);
+  const importados = new Set();
+  for (const nome of readdirSync(pasta).filter(n => n.endsWith('.js'))) {
+    for (const m of readFileSync(new URL(nome, pasta), 'utf8').matchAll(/from\s+'\.\/([\w-]+\.js)'/g)) importados.add(m[1]);
+  }
+  const faltam = [...importados].filter(n => !lista.includes("'" + n + "'") && !n.startsWith('maplibre'));
+  assert.deepEqual(faltam, []);
+});

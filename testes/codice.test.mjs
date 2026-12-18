@@ -74,3 +74,15 @@ test('o diário conjunto leva o fim da jornada mais recente',()=>{
   const v = juntarVisoes([{diario:'x', nome:'Ana Alfa', registros:[], jornada:j1}, {diario:'y', nome:'Beto Beta', registros:[], jornada:j2}]);
   assert.equal(v.jornada.capitulo, 2);
 });
+
+test('os ecos do passado chegam à ficha e o diário conjunto junta ecos e cenas sem repetir', async () => {
+  const { montarCodice, juntarVisoes } = await import('../atlas/codice.js');
+  const eco = {titulo:'Coroação antiga', quando:'1 CV', contado_por:'Velha', contado_em:null, texto:'O rei foi coroado.'};
+  const cena = {capitulo:1, tipo:'prologo', titulo:'Sombra', texto:'Uma sombra.'};
+  const visao = nome => ({nome, diario:nome, ate_episodio:1, mapa:null, cenas:[cena],
+    registros:[{id:'n1', categoria:'npc', nome:'Rei', ecos:[eco], historico:[]}]});
+  const junta = juntarVisoes([visao('Ana Alfa'), visao('Beto Beta')]);
+  assert.equal(junta.cenas.length, 1);
+  const codice = montarCodice(junta.registros, {ateEpisodio:1});
+  assert.deepEqual(codice.ficha('n1').ecos, [eco]);
+});

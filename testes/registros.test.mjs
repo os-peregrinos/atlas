@@ -142,3 +142,65 @@ test('o retrato do capítulo vira resumo e o fim da jornada vai a quem esteve ne
   assert.deepEqual(r.jornada, {capitulo:1, titulo:'Primeiro', estado:'O grupo acampa.', pontas:'Quem é o rei?', gancho:'A estrada segue.'});
   assert.deepEqual(ana.jornada, r.jornada);
 });
+
+test('o nome conhecido no capítulo substitui o verdadeiro para o jogador e a revelação fica registrada', async () => {
+  const raiz = await montar();
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[], nomes:{'Velha Vendedora':'Mulher do Mercado'}}));
+  await writeFile(join(pasta, 'cap02.json'), JSON.stringify({capitulo:2, titulo:'Dois', pistas:[], missoes:[], nomes:{'Velha Vendedora':'Velha Vendedora'}}));
+  const antes = await projetarRegistros(raiz, {ateEpisodio:1});
+  const ana1 = antes.personagens.find(p => p.id === 'pj_a');
+  assert.ok(ana1.registros.some(r => r.nome === 'Mulher do Mercado'));
+  assert.ok(!JSON.stringify(ana1).includes('Velha Vendedora'), 'o nome verdadeiro não vaza antes da hora');
+  assert.equal(antes.mestre.find(r => r.nome === 'Velha Vendedora').conhecido_como, 'Mulher do Mercado');
+  const depois = await projetarRegistros(raiz, {ateEpisodio:2});
+  const velha = depois.personagens.find(p => p.id === 'pj_a').registros.find(r => r.nome === 'Velha Vendedora');
+  assert.deepEqual(velha.revelado, {capitulo:2, antes:'Mulher do Mercado'});
+});
+
+test('o combate leva quem lutou e o herói soma caminho, capítulos e batalhas', async () => {
+  const raiz = await montar();
+  const segmento = {episodio:1, titulo:'Briga na feira', situacao:{texto:'Concluído'}, inicio:{texto:'1 de Mês de 1 CV, 08h00m'},
+    local:{texto:'Feira, Cidade'}, envolvidos:{texto:'Ana Alfa; Velha Vendedora'}, desfecho:'A briga termina. O episódio acaba.'};
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Combates/c1.json'), JSON.stringify(
+    dossie('c1', 'Briga na feira', [historico(1, 8, 'A briga')], {dados_categoria:{registro_do_combate:{segmentos:[segmento]}}})));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const briga = r.mestre.find(x => x.nome === 'Briga na feira');
+  assert.deepEqual(briga.combate[0].envolvidos, ['Ana Alfa', 'Velha Vendedora']);
+  assert.equal(briga.combate[0].desfecho, 'A briga termina.', 'frases de bastidor saem do desfecho');
+  const ana = r.herois.find(h => h.id === 'pj_a');
+  assert.deepEqual(ana.capitulos, [1]);
+  assert.equal(ana.caminho.pes, 300);
+  assert.equal(ana.combates[0].titulo, 'Briga na feira');
+  assert.equal(r.personagens.find(p => p.id === 'pj_a').heroi.id, 'pj_a');
+  assert.ok(!r.personagens.find(p => p.id === 'pj_b').registros.some(x => x.combate), 'quem não lutou não recebe a batalha');
+});
+
+test('prólogo, epílogo e citações não contam como presença; as cenas vão a quem esteve no capítulo e os ecos a quem ouviu', async () => {
+  const raiz = await montar();
+  const categoria = (id, titulo, hora, envolvidos, cat) => dossie(id, titulo, [historico(1, hora, titulo)],
+    {dados_categoria:{registro_do_evento:{envolvidos:{texto:envolvidos}, categoria:{texto:cat + '.'}}}});
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Eventos/p1.json'),
+    JSON.stringify(categoria('p1', 'Sombra no salão', 7, 'Beto Beta, Rei Secreto.', 'Prólogo')));
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Eventos/c1.json'),
+    JSON.stringify(categoria('c1', 'Coroação antiga', 8, 'Rei Secreto.', 'Citação ao Passado')));
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Primeiro', pistas:[], missoes:[],
+    prologo:[{titulo:'Sombra no salão', quando:'', local:'Salão distante', envolvidos:'Rei Secreto', texto:'Uma sombra cruza o salão.'}],
+    epilogo:[{titulo:'Fim distante', quando:'', local:'Torre', envolvidos:'Rei Secreto', texto:'Alguém observa a estrada.'}],
+    citacoes:[{titulo:'Coroação antiga', quando:'1 CV', local:'Salão', envolvidos:'Rei Secreto', texto:'O rei foi coroado em segredo.',
+      contado_por:'Velha Vendedora', contado_em:'1 de Mês de 1 CV, 08h00m'}]}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const ana = r.personagens.find(p=>p.id==='pj_a'), beto = r.personagens.find(p=>p.id==='pj_b');
+  // A presença no prólogo não faz o Beto conhecer o rei por ali, nem cria registro do evento de citação.
+  assert.ok(!beto.registros.some(x=>x.nome==='Sombra no salão'));
+  assert.ok(!r.mestre.some(x=>x.nome==='Coroação antiga'));
+  assert.deepEqual(r.cenas.map(c=>[c.tipo, c.titulo]), [['prologo','Sombra no salão'], ['epilogo','Fim distante']]);
+  assert.equal(ana.cenas.length, 2);
+  // A citação foi contada às 8h, onde só a Ana estava: o eco vai ao rei no mestre; a Ana não conhece o rei, então não recebe.
+  const rei = r.mestre.find(x=>x.nome==='Rei Secreto');
+  assert.equal(rei.ecos[0].contado_por, 'Velha Vendedora');
+  assert.ok(!(beto.registros.find(x=>x.nome==='Rei Secreto')?.ecos ?? []).length);
+});
