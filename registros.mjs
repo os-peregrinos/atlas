@@ -41,8 +41,9 @@ async function lerRotas(raiz, ate) {
     rotas.linhas.push(...(arquivo.cartografia?.linhas ?? []).map(l => ({...l, id:ep+':'+l.id})));
     rotas.visao_pes = arquivo.cartografia?.visao_pes ?? rotas.visao_pes;
     rotas.arvores.push(...(arquivo.cartografia?.arvores ?? []));
-    rotas.trechos.push(...arquivo.trechos.map(t => ({...t, id:ep+':'+t.id, episodio:ep,
-      de:t.de ? ep+':'+t.de : null, para:t.para ? ep+':'+t.para : null})));
+    // "1:casa" aponta para um ponto de um capítulo anterior; sem prefixo, o ponto é deste capítulo.
+    const ponto = id => !id ? null : /^\d+:/.test(id) ? id : ep+':'+id;
+    rotas.trechos.push(...arquivo.trechos.map(t => ({...t, id:ep+':'+t.id, episodio:ep, de:ponto(t.de), para:ponto(t.para)})));
     try {
       const eventos = JSON.parse(await readFile(join(pasta, 'ep'+nome+'-eventos.json'), 'utf8')).eventos;
       rotas.eventos.push(...eventos.filter(e => e.hora !== null && e.dia).map(e => ({...e, episodio:ep})));
