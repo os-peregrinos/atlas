@@ -1,5 +1,5 @@
 import { toril } from './atlas/mundos.js';
-import {readFile, readdir} from 'node:fs/promises';
+import {access, readFile, readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 
 // Projeta os dossiês da campanha em registros consultáveis dentro do Foundry.
@@ -25,7 +25,9 @@ async function lerPasta(raiz, pasta) {
 
 import { CORES_ATLAS as cores, itensDoMapa } from './atlas/arte.js';
 import { revelacoes } from './atlas/trajetos.js';
-const minutos = hora => { const [h, m] = String(hora).split(':').map(Number); return h*60+(m||0); };
+import { diaCorrido, minutosDesde } from './atlas/harptos.js';
+// O relógio do mapa conta minutos desde a meia-noite do primeiro dia percorrido, para atravessar a meia-noite.
+const primeiroDia = trechos => trechos.map(t => t.inicio.momento).reduce((a, b) => !a || diaCorrido(b) < diaCorrido(a) ? b : a, null);
 
 // Lê as rotas dos episódios até o limite. Cada arquivo epNN.json traz pontos, trechos e cartografia;
 // epNN-eventos.json traz os eventos da cronologia com dia e hora.
@@ -56,7 +58,7 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
   const meus = id => !ids || ids.has(id);
   const trechos = rotas.trechos.filter(t => !nomeJogador || t.personagens.includes(nomeJogador));
   const usados = new Set(trechos.flatMap(t => [t.de, t.para]).filter(Boolean));
-  const pontos = Object.values(rotas.pontos).filter(p => usados.has(p.id) || (!nomeJogador ? true : meus(p.local_id)));
+  const pontos = Object.values(rotas.pontos).filter(p => usados.has(p.id) || (!nomeJogador || (!p.somente_trajeto && meus(p.local_id))));
   // Cenário (copas, colinas, cercas, fazendas ao longe) é público, mas o personagem só recebe o que chegou a ver.
   const doCenario = x => x.cenario || !x.local_id;
   const candidatas = {
@@ -65,8 +67,10 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     arvores:rotas.arvores
   };
   let {areas, linhas, arvores} = candidatas;
+  const base = primeiroDia(rotas.trechos);
+  const minutos = momento => minutosDesde(base, momento);
   if (nomeJogador) {
-    const vistos = trechos.map(t => ({...t, inicio:minutos(t.inicio.momento.hora), fim:minutos(t.fim.momento.hora)}));
+    const vistos = trechos.map(t => ({...t, inicio:minutos(t.inicio.momento), fim:minutos(t.fim.momento)}));
     const manter = (lista, chave) => {
       const itens = itensDoMapa({areas:[], linhas:[], arvores:[], [chave]:lista});
       const quando = revelacoes(itens, vistos, rotas.visao_pes, toril.raio);
@@ -74,13 +78,17 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     };
     areas = manter(areas, 'areas'); linhas = manter(linhas, 'linhas'); arvores = manter(arvores, 'arvores');
   }
-  const eventos = rotas.eventos.filter(e => !nomeJogador || norm(e.envolvidos).includes(norm(jogadores.find(p => p.id === nomeJogador)?.titulo)));
+  const jogador = jogadores.find(p => p.id === nomeJogador);
+  const eventos = rotas.eventos.filter(e => !nomeJogador || (e.regra?.testemunhas
+    ? e.regra.testemunhas.includes(jogador.titulo) : norm(e.envolvidos).includes(norm(jogador.titulo))));
   if (!trechos.length && !pontos.length) return null;
-  const horas = trechos.flatMap(t => [minutos(t.inicio.momento.hora), minutos(t.fim.momento.hora)]);
+  const momentoDo = e => ({dia:e.dia, mes:e.mes, ano:e.ano, hora:e.hora+':'+(e.minuto||0)});
+  // A régua cobre os percursos e os acontecimentos, para nenhum marco ficar fora dela.
+  const horas = [...trechos.flatMap(t => [minutos(t.inicio.momento), minutos(t.fim.momento)]), ...eventos.map(e => minutos(momentoDo(e)))];
   return {
     unidade:'pes_e_milhas',
     inicio:Math.min(...horas), fim:Math.max(...horas),
-    dia:trechos[0] ? {dia:trechos[0].inicio.momento.dia, mes:trechos[0].inicio.momento.mes, ano:trechos[0].inicio.momento.ano} : null,
+    dia:base ? {dia:base.dia, mes:base.mes, ano:base.ano} : null,
     personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
       .map((p, i) => [p.id, {nome:p.titulo, cor:cores[i % cores.length]}])),
     pontos:pontos.map(({id, nome, local_id, ponto, qualidade}) => ({id, nome, registro_id:local_id, ponto, qualidade})),
@@ -91,8 +99,8 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno}) => ({
       id, personagens, de, para, caminho, ritmo, modo, tipo_via, terreno,
       distancia:{valor:distancia?.valor, unidade:distancia?.unidade, qualidade:distancia?.qualidade},
-      inicio:minutos(inicio.momento.hora), fim:minutos(fim.momento.hora)})),
-    eventos:eventos.map(e => ({ordem:e.ordem, titulo:e.titulo, minuto:e.hora*60+(e.minuto||0), local:e.local, resumo:e.resumo}))
+      inicio:minutos(inicio.momento), fim:minutos(fim.momento)})),
+    eventos:eventos.map(e => ({ordem:e.ordem, titulo:e.titulo, minuto:minutos(momentoDo(e)), local:e.local, resumo:jogador && e.regra?.reservado_a && !e.regra.reservado_a.includes(jogador.titulo) ? e.regra.resumo_comum : e.resumo}))
   };
 }
 
@@ -102,11 +110,14 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
 // fim do último capítulo gravado: estado do grupo, pontas soltas e o gancho para a próxima.
 async function lerAlmanaque(raiz, ate) {
   const almanaque = {pistas:[], missoes:new Map(), sabe:new Map(), nomes:new Map(), revelados:new Map(), jornada:null,
-    cenas:[], citacoes:[]};
+    cenas:[], citacoes:[], perspectivas:new Map(), particulares:new Set()};
   for (let cap = 1; cap <= ate; cap++) {
     let arquivo;
     try { arquivo = JSON.parse(await readFile(join(raiz, 'campanha/cartografia/almanaque/cap'+String(cap).padStart(2, '0')+'.json'), 'utf8')); }
     catch (erro) { if (erro.code === 'ENOENT') continue; throw erro; }
+    if (arquivo.particular) almanaque.particulares.add(cap);
+    for (const [titulo, regra] of Object.entries(arquivo.perspectivas ?? {}))
+      almanaque.perspectivas.set(cap+'|'+norm(titulo), regra);
     almanaque.pistas.push(...(arquivo.pistas ?? []));
     for (const m of arquivo.missoes ?? []) almanaque.missoes.set(norm(m.ficha), m);
     for (const [titulo, texto] of Object.entries(arquivo.sabe ?? {})) almanaque.sabe.set(norm(titulo), texto);
@@ -189,12 +200,15 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   // presença: chave do instante -> conjunto de personagens; nome de entidade -> conjunto, por evento
   const presentes = new Map();
   const noEvento = [];
+  const perspectiva = (cap, titulo) => almanaque.perspectivas.get(cap+'|'+norm(titulo));
+  const lugar = local => norm(local).split(',')[0].trim().replace(/\.$/, '');
   for (const e of eventos) {
     const texto = norm(e.dados_categoria?.registro_do_evento?.envolvidos?.texto);
-    const quem = jogadores.filter(p => texto.includes(norm(p.titulo)) || texto.includes(norm(p.titulo.split(' ')[0]) + ',') ).map(p => p.id);
+    const regra = perspectiva(e.historico[0].revelacao.episodio, e.titulo);
+    const quem = jogadores.filter(p => regra?.testemunhas ? regra.testemunhas.includes(p.titulo) : texto.includes(norm(p.titulo)) || texto.includes(norm(p.titulo.split(' ')[0]) + ',') ).map(p => p.id);
     if (!quem.length) continue;
     const r = e.historico[0].revelacao;
-    noEvento.push({texto, quem, chave:chave(r), conhecido:!horaDesconhecida(r)});
+    noEvento.push({texto, quem, regra, local:lugar(r.local), chave:chave(r), conhecido:!horaDesconhecida(r)});
     if (!horaDesconhecida(r)) {
       const atual = presentes.get(chave(r)) ?? new Set();
       quem.forEach(id => atual.add(id));
@@ -214,7 +228,7 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       });
       // Visão geral, estado e rumores descrevem a ficha inteira, de todos os capítulos: só seguem quando nada
       // dela passa do capítulo gravado. Frases de bastidor ("episódio", "dossiê"...) nunca seguem.
-      const completa = entradas.length === (d.historico ?? []).length;
+      const completa = !almanaque.particulares.has(ateEpisodio) && entradas.length === (d.historico ?? []).length;
       // Retrato do capítulo: o que a crônica diz da ficha naquele ponto, sem antecipar os seguintes.
       const retrato = doMundo(almanaque.sabe.get(nome));
       const {conhecido, revelado} = nomeNoCapitulo(almanaque, d.titulo);
@@ -233,15 +247,24 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       for (const [id, destino] of porPersonagem) {
         const visiveis = entradas.filter(h => {
           const k = chave(h.revelacao);
-          if (presentes.get(k)?.has(id)) return true;
-          return noEvento.some(ev => ev.quem.includes(id) && ev.conhecido && ev.chave === k && ev.texto.includes(nome))
-            || noEvento.some(ev => ev.quem.includes(id) && ev.texto.includes(nome) && ev.chave === k);
+          const cenas = noEvento.filter(ev => ev.chave === k);
+          const onde = lugar(h.revelacao.local);
+          const compativeis = cenas.filter(ev => ev.local && onde && (ev.local === onde
+            || ev.local.endsWith(' '+onde) || onde.endsWith(' '+ev.local)));
+          const possiveis = cenas.length === 1 ? cenas : compativeis;
+          const cena = possiveis.length === 1 ? possiveis[0] : null;
+          if (!cena) return false;
+          if (cena.regra?.fichas_reservadas?.includes(d.titulo)
+            && !cena.regra.reservado_a.includes(destino.nome)) return false;
+          return cena.quem.includes(id) && (cena.conhecido || cena.texto.includes(nome));
         });
         if (!visiveis.length) continue;
         const pj = jogadores.find(p => p.id === id);
         const meus = combate?.filter(c => c.envolvidos.some(e => norm(e) === norm(pj.titulo)));
-        destino.registros.push({id:d.id, categoria, nome:conhecido, ...(revelado ? {revelado} : {}),
-          ...(retrato ? {resumo:retrato} : {}), ...(meus?.length ? {combate:meus} : {}),
+        const viuNome = revelado && (!almanaque.particulares.has(revelado.capitulo)
+          || visiveis.some(h => h.revelacao.episodio >= revelado.capitulo));
+        destino.registros.push({id:d.id, categoria, nome:revelado && !viuNome ? revelado.antes : conhecido, ...(viuNome ? {revelado} : {}),
+          ...(retrato && !almanaque.particulares.has(ateEpisodio) ? {resumo:retrato} : {}), ...(meus?.length ? {combate:meus} : {}),
           ...(perfil ? {perfil:{especie:perfil.especie, natureza:perfil.natureza}} : {}), historico:visiveis.map(resumo)});
       }
     }
@@ -278,7 +301,8 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
     Object.assign(base, daMissao(m));
     for (const nome of m.conhecida_por ?? []) {
       const destino = porPersonagem.get(idDoPj.get(norm(nome)));
-      if (destino) Object.assign(fichaDo(destino, base), daMissao(m));
+      if (destino) Object.assign(fichaDo(destino, base), daMissao(m),
+        almanaque.particulares.has(ateEpisodio) ? {objetivo:''} : {});
     }
   }
   // Ecos do passado: cada citação vai às fichas que ela cita (envolvidos e lugar); o personagem só a recebe
@@ -290,14 +314,15 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       contado_em:c.contado_em || null, texto:doMundo(c.texto)};
     if (!eco.texto) continue;
     // Só quem participou e o lugar exato do fato (não a região inteira em volta).
-    const alvo = palavras([c.envolvidos, String(c.local ?? '').split(',')[0]].join(' '));
+    const alvo = palavras([...(c.fichas ?? []), c.envolvidos, String(c.local ?? '').split(',')[0]].join(' '));
     const fichas = citaveis.filter(([n]) => (' ' + alvo + ' ').includes(' ' + n + ' ')).map(([, r]) => r);
     const [data, hora] = String(c.contado_em ?? '').split(/,\s*/);
     // Uma lembrança é só de quem lembra; um relato chega a quem estava na cena em que foi contado.
     const lembranca = /^lembran/i.test(c.contado_por ?? '');
-    const ouvintes = lembranca
+    const ouvintes = c.ouvintes ? new Set(c.ouvintes.map(nome => idDoPj.get(norm(nome)))) : lembranca
       ? new Set(jogadores.filter(p => norm(c.contado_por).includes(norm(p.titulo))).map(p => p.id))
       : presentes.get([c.capitulo, data ?? '', hora ?? ''].join('|')) ?? new Set();
+    if (ouvintes.has(undefined)) throw Error("Relato com ouvinte desconhecido");
     for (const base of fichas) {
       base.ecos = [...(base.ecos ?? []), eco];
       for (const id of ouvintes) {
@@ -311,6 +336,7 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   const personagens = [...porPersonagem.values()].filter(p => p.registros.length);
   personagens.forEach(p => p.registros.sort(ordem));
   const rotas = await lerRotas(raiz, ateEpisodio);
+  for (const e of rotas.eventos) e.regra = perspectiva(e.episodio, e.titulo);
   const mapaMestre = montarMapa(rotas, jogadores);
   personagens.forEach(p => {
     const ids = new Set(p.registros.map(r => r.id));
@@ -319,11 +345,11 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   // O fim da jornada vai ao mestre e a quem esteve no último capítulo gravado.
   const noUltimo = new Set(noEvento.filter(ev => eventos.some(e => chave(e.historico[0].revelacao) === ev.chave
     && e.historico[0].revelacao.episodio === ateEpisodio)).flatMap(ev => ev.quem));
-  if (almanaque.jornada) personagens.forEach(p => { if (noUltimo.has(p.id)) p.jornada = almanaque.jornada; });
+  if (almanaque.jornada && !almanaque.particulares.has(ateEpisodio)) personagens.forEach(p => { if (noUltimo.has(p.id)) p.jornada = almanaque.jornada; });
   const herois = jogadores.map(p => heroi(p, rotas, eventos, almanaque, mestre)).filter(h => h.capitulos.length);
   // Cenas paralelas: o mestre recebe todas; cada personagem, as dos capítulos em que esteve à mesa.
   const cenas = almanaque.cenas.filter(c => c.texto);
-  personagens.forEach(p => { const caps = herois.find(h => h.id === p.id)?.capitulos ?? []; p.cenas = cenas.filter(c => caps.includes(c.capitulo)); });
+  personagens.forEach(p => { const caps = herois.find(h => h.id === p.id)?.capitulos ?? []; p.cenas = cenas.filter(c => caps.includes(c.capitulo) && !almanaque.particulares.has(c.capitulo)); });
   personagens.forEach(p => { p.heroi = herois.find(h => h.id === p.id) ?? null; });
   // Nomes que aparecem dentro de pistas e missões seguem o nome conhecido no capítulo.
   for (const r of [...mestre, ...personagens.flatMap(p => p.registros)]) {
@@ -332,4 +358,19 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   }
   return {versao:2, ate_episodio:ateEpisodio, mestre, mapa:mapaMestre, personagens, herois, cenas,
     ...(almanaque.jornada ? {jornada:almanaque.jornada} : {})};
+}
+
+
+// Somente no servidor local do mestre. O limite vem da campanha, nunca do motor.
+export async function diarioDoMestre(raiz) {
+  const arquivos = await readdir(join(raiz, 'campanha/cartografia/almanaque'));
+  const numeros = arquivos.map(nome => /^cap(\d+)\.json$/.exec(nome)).filter(Boolean).map(m => Number(m[1]));
+  const ateEpisodio = Math.max(0, ...numeros);
+  for (let cap = 1; cap <= ateEpisodio; cap++) {
+    if (!numeros.includes(cap)) throw Error('Almanaque incompleto');
+    const prefixo = join(raiz, 'campanha/cartografia/rotas/ep'+String(cap).padStart(2, '0'));
+    await Promise.all(['.json','-eventos.json'].map(sufixo => access(prefixo+sufixo)));
+  }
+  const {mestre, mapa, herois, cenas, jornada} = await projetarRegistros(raiz, {ateEpisodio});
+  return {tipo:'mestre', nome:'Mestre', ate_episodio:ateEpisodio, registros:mestre, mapa, herois, cenas, jornada};
 }

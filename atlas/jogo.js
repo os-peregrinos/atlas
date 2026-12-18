@@ -1,5 +1,6 @@
 // Regras de jogo do Atlas, puras (sem Foundry nem DOM): ficha viva, feitos, novidades, cartões do chat e viagem.
 import { PES_POR_MILHA, PES } from './nucleo.js';
+import { dataNoTempo } from './harptos.js';
 import { romano } from './dom.js';
 
 // Ficha viva: o que o HUD mostra de um ator de personagem (sistema dnd5e), lido ao vivo.
@@ -45,7 +46,7 @@ const marcos = {
   nomes:    {limites:[1, 5, 10], icone:'fa-mask', titulo:n => n === 1 ? 'O nome por trás do rosto' : n + ' nomes revelados', texto:n => 'Descobriu o verdadeiro nome de ' + n + (n === 1 ? ' figura.' : ' figuras.')}
 };
 const cumprida = f => /conclu|cumprid/i.test(f.situacao ?? '');
-const hora = m => String(Math.floor(m / 60)).padStart(2, '0') + 'h' + String(Math.round(m % 60)).padStart(2, '0');
+const hora = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + 'h' + String(Math.round(m % 60)).padStart(2, '0');
 
 export function feitos(codice, mapa = null) {
   const saida = [];
@@ -60,13 +61,12 @@ export function feitos(codice, mapa = null) {
   const porTipo = c => codice.fichas.filter(f => f.categoria === c)
     .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)).map(f => ({quando:f.primeira}));
   if (mapa?.trechos?.length) {
-    const dia = mapa.dia ? mapa.dia.dia + ' de ' + mapa.dia.mes + ' de ' + mapa.dia.ano + ' CV' : '';
     let pes = 0;
     const milhas = [];
     for (const t of [...mapa.trechos].sort((a, b) => a.fim - b.fim)) {
       const v = Number(t.distancia?.valor) || 0;
       pes += t.distancia?.unidade === 'milhas' ? v * PES_POR_MILHA : v;
-      while (milhas.length < Math.floor(pes / PES_POR_MILHA)) milhas.push({quando:[dia, hora(t.fim)].filter(Boolean).join(', ')});
+      while (milhas.length < Math.floor(pes / PES_POR_MILHA)) milhas.push({quando:[dataNoTempo(mapa.dia, t.fim), hora(t.fim)].filter(Boolean).join(', ')});
     }
     contar('milhas', milhas);
   }

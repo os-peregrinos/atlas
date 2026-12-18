@@ -29,7 +29,7 @@ async function montar() {
   const trecho = (id, personagens, de, para, h0, h1) => ({id, personagens, de, para, inicio:{momento:momento(h0)}, fim:{momento:momento(h1)},
     caminho:[[0,0],[0.001,0]], distancia:{valor:300, unidade:'pes', qualidade:'estimativa_de_mesa'}, ritmo:'normal', modo:'a_pe', tipo_via:'estrada', terreno:'x', fonte:'x'});
   await writeFile(join(rotas, 'ep01.json'), JSON.stringify({
-    pontos:{p1:{nome:'Ponto um', local_id:'n1', ponto:[0,0], qualidade:'estimativa_de_mesa', base:'b'}, p2:{nome:'Ponto secreto', local_id:'zz', ponto:[1,1], qualidade:'estimativa_de_mesa', base:'b'}},
+    pontos:{p1:{nome:'Ponto um', local_id:'n1', ponto:[0,0], qualidade:'estimativa_de_mesa', base:'b'}, p2:{nome:'Ponto secreto', somente_trajeto:true, local_id:'n1', ponto:[1,1], qualidade:'estimativa_de_mesa', base:'b'}},
     trechos:[trecho('t1', ['pj_a'], 'p1', null, '08:00', '08:10'), trecho('t2', ['pj_b'], 'p2', null, '09:00', '09:10')],
     cartografia:{areas:[], arvores:[]}}));
   await writeFile(join(rotas, 'ep01-eventos.json'), JSON.stringify({eventos:[{ordem:1, titulo:'Cena um', dia:1, hora:8, minuto:0, envolvidos:'Ana Alfa', local:'x', resumo:'r'}]}));
@@ -203,4 +203,28 @@ test('prólogo, epílogo e citações não contam como presença; as cenas vão 
   const rei = r.mestre.find(x=>x.nome==='Rei Secreto');
   assert.equal(rei.ecos[0].contado_por, 'Velha Vendedora');
   assert.ok(!(beto.registros.find(x=>x.nome==='Rei Secreto')?.ecos ?? []).length);
+});
+
+test('duas cenas na mesma hora não compartilham fichas nem relatos reservados', async () => {
+  const raiz = await montar();
+  const outra = evento('e2','Cena dois',8,'Beto Beta, Rei Secreto.');
+  outra.historico[0].revelacao.local = 'Praça do Mercado, Centro';
+  const segredo = historico(1,8,'Segredo');
+  segredo.revelacao.local = 'Mercado, Centro';
+  const pasta = join(raiz,'campanha/cronologia/arquivos-json');
+  await writeFile(join(pasta,'Eventos/e2.json'),JSON.stringify(outra));
+  await writeFile(join(pasta,'NPCs/n2.json'),JSON.stringify(dossie('n2','Rei Secreto',[segredo])));
+  const almanaque = join(raiz,'campanha/cartografia/almanaque');
+  await mkdir(almanaque,{recursive:true});
+  await writeFile(join(almanaque,'cap01.json'),JSON.stringify({particular:true,
+    citacoes:[{titulo:'A confissão',envolvidos:'Velha Vendedora',texto:'Confidência',ouvintes:['Beto Beta']}],
+    perspectivas:{'Cena um':{reservado_a:['Beto Beta'],resumo_comum:'Uma despedida'}}}));
+  const dados = await projetarRegistros(raiz);
+  const [ana,beto] = ['pj_a','pj_b'].map(id => dados.personagens.find(p => p.id === id));
+  assert.deepEqual(beto.registros.map(r => r.id),['n2']);
+  assert.ok(!JSON.stringify(ana).includes('Segredo'));
+  assert.ok(!JSON.stringify(ana).includes('Confidência'));
+  assert.ok(!JSON.stringify(dados.mestre).includes('Visão do mestre de'), 'o estado global pode conter acontecimentos posteriores');
+  assert.equal(ana.mapa.eventos[0].resumo,'Uma despedida');
+  assert.equal(dados.mapa.eventos[0].resumo,'r');
 });

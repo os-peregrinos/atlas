@@ -3,7 +3,8 @@ import {join} from 'node:path';
 import {projetarCampanha} from './campanha.mjs';
 
 // Observa diretórios para também detectar gravações por troca de arquivo.
-export function acompanhar(raiz, receber, avisar, inicial = null) {
+/** @param {((raiz: string) => Promise<unknown>) | null} [lerDiario] */
+export function acompanhar(raiz, receber, avisar, inicial = null, lerDiario = null) {
   const controle = new AbortController();
   const {signal} = controle;
   let ultima = JSON.stringify(inicial);
@@ -16,7 +17,8 @@ export function acompanhar(raiz, receber, avisar, inicial = null) {
     if (ocupado) { pendente = true; return; }
     ocupado = true;
     try {
-      const dados = await projetarCampanha(raiz);
+      const atlas = await projetarCampanha(raiz);
+      const dados = lerDiario ? {...atlas, diario:await lerDiario(raiz)} : atlas;
       const atual = JSON.stringify(dados);
       if (!signal.aborted && (falhou || atual !== ultima)) {
         await receber(dados);
@@ -36,13 +38,17 @@ export function acompanhar(raiz, receber, avisar, inicial = null) {
     clearTimeout(temporizador);
   }
   try {
-    for (const [pasta, nome] of [
+    for (const [pasta, nome, recursive = false] of [
       ['.', 'campaign.json'],
       ['campanha/cartografia', 'atlas.json'],
       ['campanha/cronologia', 'LinhaDoTempo.md'],
-      ['campanha/cronologia/arquivos-json/Locais', null]
+      ...(lerDiario ? [
+        ['campanha/cronologia/arquivos-json', null, true],
+        ['campanha/cartografia/almanaque', null],
+        ['campanha/cartografia/rotas', null]
+      ] : [['campanha/cronologia/arquivos-json/Locais', null]])
     ]) {
-      watch(join(raiz,pasta), {signal}, (_, arquivo) => {
+      watch(join(raiz,pasta), {signal, recursive}, (_, arquivo) => {
         if (!arquivo || (nome ? arquivo === nome : arquivo.endsWith('.json'))) agendar();
       }).on('error', erro => { parar(); avisar(erro, true); });
     }

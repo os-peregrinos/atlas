@@ -2,7 +2,7 @@
   "id": "atlas",
   "title": "Os Peregrinos | Atlas",
   "description": "Atlas de Toril com mapa da campanha, rotas por personagem, calendário e registros. Abra pela aba Cenas.",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "compatibility": {
     "minimum": "13"
   },
@@ -15,5 +15,5 @@
   ],
   "url": "https://github.com/os-peregrinos/atlas",
   "manifest": "https://raw.githubusercontent.com/os-peregrinos/atlas/main/atlas/module.json",
-  "download": "https://raw.githubusercontent.com/os-peregrinos/atlas/main/pacotes/atlas-0.12.0.zip"
+  "download": "https://raw.githubusercontent.com/os-peregrinos/atlas/main/pacotes/atlas-0.13.0.zip"
 }

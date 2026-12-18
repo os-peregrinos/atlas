@@ -4,6 +4,7 @@ import { controleDeTempo, periodoDoDia } from './tempo.js';
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
 import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
+import { dataNoTempo } from './harptos.js';
 import { feicoesDaCampanha, itensDoMapa } from './arte.js';
 import { coresDoEstilo, simbolosPresentes, desenhoDoSimbolo } from './legenda.js';
 import { icones } from './icones.js';
@@ -99,7 +100,8 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
 
   let visao = null, tempo = 0, ocultos = new Set();
   const alvos = ['silhuetas-vila', 'clareiras-vila'];
-  let pronto = false, todas = [], contagem = -1, pendente = null, semNevoa = false;
+  // O mestre abre com tudo à vista; a névoa das terras não percorridas é uma escolha dele.
+  let pronto = false, todas = [], contagem = -1, pendente = null, semNevoa = !!mestre;
 
   function preparar() {
     if (pronto) return;
@@ -157,12 +159,13 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     const m = visao?.mapa;
     if (!m) return;
     agendarCenario();
-    relogio.textContent = m.dia ? horaTexto(tempo) + ' · ' + m.dia.dia + ' de ' + m.dia.mes + ' de ' + m.dia.ano + ' CV' : 'Data incerta';
+    const data = dataNoTempo(m.dia, tempo);
+    relogio.textContent = data ? horaTexto(tempo) + ' · ' + data : 'Data incerta';
     const periodo = periodoDoDia(tempo);
     ceu.replaceChildren(icone(periodo.icone)); ceu.title = periodo.nome;
     ceu.dataset.periodo = periodo.nome;
     horaGrande.textContent = horaTexto(tempo);
-    diaPequeno.textContent = periodo.nome + ' · ' + (m.dia ? m.dia.dia + ' de ' + m.dia.mes + ' de ' + m.dia.ano + ' CV' : 'data incerta');
+    diaPequeno.textContent = periodo.nome + ' · ' + (data || 'data incerta');
     for (const marco of marcos.children) marco.classList.toggle('passado', parseFloat(marco.style.left) <= (tempo - m.inicio) / Math.max(1, m.fim - m.inicio) * 100 + 0.01);
     const ids = Object.keys(m.personagens);
     const rotas = [];
@@ -229,8 +232,8 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   return {
     definir(nova, voar = true) {
       controle.parar();
-      const manter = !voar && nova?.diario===visao?.diario;
-      if (!manter) { ocultos.clear(); semNevoa=false; }
+      const manter = visao && !voar && nova?.diario===visao.diario;
+      if (!manter) { ocultos.clear(); semNevoa=!!mestre; }
       visao = nova;
       preparar();
       desenharFixos();
@@ -244,7 +247,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
         desenharLegenda();
         return;
       }
-      regua.min = m.inicio; regua.max = m.fim; tempo = manter ? Math.min(m.fim,Math.max(m.inicio,tempo)) : m.inicio; regua.value = tempo;
+      regua.min = m.inicio; regua.max = m.fim; tempo = manter ? Math.min(m.fim,Math.max(m.inicio,tempo)) : m.fim; regua.value = tempo;
       legendar(); marcar(); desenharTempo(); desenharLegenda();
       if (voar && m.pontos.length) {
         const pts = m.pontos.map(p => p.ponto);

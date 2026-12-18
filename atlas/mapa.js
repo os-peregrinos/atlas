@@ -170,13 +170,18 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       aviso.textContent = campo.value = '';
       lista.replaceChildren();
     }
+    const possuiTrajeto = id => integracao.visao?.()?.mapa?.pontos.some(p => p.registro_id === id);
     function selecionar(local,mover=true) {
       if (mover) limpar();
       selecionado = local.id;
       if (mover || !campo.matches(':focus')) campo.value = local.nome;
       const centro = local.geometria?.coordinates ?? local.coordinates;
       aviso.textContent = local.episodio ? [local.nome,local.data,local.horario,local.situacao,
-        local.geometria ? local.precisao : 'Posição indeterminada'].join(' · ') : '';
+        local.geometria ? local.precisao : possuiTrajeto(local.id) ? 'No caminho percorrido' : 'Posição indeterminada'].join(' · ') : '';
+      if (mover && local.episodio && integracao.visao?.()?.registros?.some(f => f.id === local.id)) {
+        integracao.aoAbrir?.(local.id,local.nome);
+        if (!centro) sequencia?.focar(local.id,local.nome);
+      }
       if (!centro) return detalhe.remove();
       if (mover) mapa.easeTo({center:centro,zoom:Math.max(9,mapa.getZoom())});
       if (mover || detalhe.isOpen()) detalhe.setLngLat(centro).setText(local.nome).addTo(mapa);
@@ -189,7 +194,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       const botoes = itens.slice(pagina*tamanho,(pagina+1)*tamanho).map(local=>{
         const botao = document.createElement('button');
         botao.dataset.local=local.id;
-        botao.textContent = local.nome+(local.geometria?'':' · sem posição');
+        botao.textContent = local.nome+(local.geometria || possuiTrajeto(local.id)?'':' · sem posição');
         botao.onclick = ()=>selecionar(locais.get(local.id));
         return botao;
       });
@@ -254,7 +259,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       if (integracao.visao) {
         sequencia = montarCampanha(raiz,mapa,{raio:mundo.raio,mestre:integracao.mestre,aoAbrir:integracao.aoAbrir});
         sequencia.definir(integracao.visao(),!preferencias.camera);
-        raiz.addEventListener('atlas:visao',e=>sequencia.definir(integracao.visao(),e.detail.voar),{signal});
+        raiz.addEventListener('atlas:visao',e=>{ sequencia.definir(integracao.visao(),e.detail.voar); listar(); },{signal});
         raiz.addEventListener('atlas:focar',e=>sequencia.focar(e.detail.registro_id,e.detail.nome),{signal});
       }
       raiz.addEventListener('atlas:viagens',e=>{

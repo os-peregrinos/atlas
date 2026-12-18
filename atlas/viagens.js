@@ -1,3 +1,4 @@
+import { suavizarLinha } from './arte.js';
 import { dessarin } from './dessarin.js';
 import { controleDeTempo } from './tempo.js';
 import { atualizarFeicoes, definirVisibilidade } from './camadas.js';
@@ -242,7 +243,8 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
                 grupo = pins.map((f)=>f.geometry.coordinates);
                 alimentar('personagens', colecao(pins));
                 const idsComPlaca = new Set(placasVisiveis.map((p)=>p.campanha));
-                const observacoes = observacoesVisiveis().flatMap((o)=>o.ponto && !idsComPlaca.has(o.id) ? [
+                const observacoes = observacoesVisiveis().map((o)=>o.ordemSimbolo !== undefined && !agora &&
+                    o.ordemSimbolo > (ateAgora().at(-1)?.ordem ?? -Infinity) ? {...o, simbolo:undefined} : o).flatMap((o)=>o.ponto && !idsComPlaca.has(o.id) ? [
                         lugar(o.ponto, {
                             nome: o.nome,
                             id: o.id,
@@ -284,7 +286,7 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
                             id: o.id,
                             tipo: f.tipo
                         };
-                        if (f.forma === 'linha') return caminho(f.pontos, propriedades);
+                        if (f.forma === 'linha') return caminho(f.tipo === 'relevo_suave' ? suavizarLinha(f.pontos) : f.pontos, propriedades);
                         return {
                             type: 'Feature',
                             geometry: {
@@ -430,7 +432,8 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
             function abrirObservacao(o) {
                 destacarReferencia();
                 if (o.ponto) {
-                    mover(o.ponto, o.exterior?.length ? 19.45 : o.simbolo ? 18.4 : o.raio || o.tracado ? 16.8 : 11.1);
+                    const escalaDeCampo = o.exterior?.some(f=>f.tipo === 'relevo_suave');
+                    mover(o.ponto, escalaDeCampo || o.simbolo === 'monolito' ? 14.5 : o.exterior?.length ? 19.45 : o.simbolo ? 18.4 : o.raio || o.tracado ? 16.8 : 11.1);
                     abrirLocal(o.nome, o.ponto, o.id, o.descricao);
                     return;
                 }
@@ -564,6 +567,7 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
                         'passos-pontos',
                         'pontos-vila',
                         'cavernas',
+                    'monolitos',
                         'marcos',
                         'boca-croqui',
                         'area-observada',
@@ -622,6 +626,7 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
                     'passos-pontos',
                     'pontos-vila',
                     'cavernas',
+                    'monolitos',
                     'marcos',
                     'boca-croqui',
                     'area-observada',
@@ -653,6 +658,29 @@ export function prepararViagens(raiz, atlas, indice, integracao) {
                     mapa.addImage('observacao-caverna', desenho.getImageData(0, 0, 36, 36), {
                         pixelRatio: 2
                     });
+                }
+                if (desenho) {
+                    desenho.clearRect(0, 0, 36, 36);
+                    desenho.beginPath();
+                    desenho.moveTo(6, 31);
+                    desenho.lineTo(18, 8);
+                    desenho.lineTo(27, 4);
+                    desenho.lineTo(30, 10);
+                    desenho.lineTo(16, 31);
+                    desenho.closePath();
+                    desenho.fillStyle = '#83837c';
+                    desenho.strokeStyle = '#fae9be';
+                    desenho.lineJoin = 'round';
+                    desenho.lineWidth = 3.5;
+                    desenho.stroke();
+                    desenho.fill();
+                    desenho.beginPath();
+                    desenho.moveTo(24, 9);
+                    desenho.lineTo(12, 29);
+                    desenho.strokeStyle = '#514d44';
+                    desenho.lineWidth = 2.2;
+                    desenho.stroke();
+                    mapa.addImage('observacao-monolito', desenho.getImageData(0, 0, 36, 36), {pixelRatio:2});
                 }
                 pronto = true;
                 alimentar('vila', toril.linhasLocais);
