@@ -3,7 +3,7 @@ import { consultar, sincronizar } from './persistencia.js';
 
 import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
-import { consultarRegistros, sincronizarRegistros, montarRegistros } from './registros.js';
+import { consultarRegistros, sincronizarRegistros, montarRegistros, cartaoJornada } from './registros.js';
 import { juntarVisoes, normalizar } from './codice.js';
 import { fichaViva, fracao, novidades, marcarVistas, tempoDeViagem, duracao, ritmos } from './jogo.js';
 import { icones } from './icones.js';
@@ -184,8 +184,19 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       secao.dispatchEvent(new CustomEvent('atlas:visao',{detail:{voar}}));
       if (painel) { fecharPainel(); abrirPainel(); }
     };
-    seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; pintarEmblema(); pintarViva(); contar(); conferirNovidades(false); aplicar(); };
+    // "Na última jornada": abre sozinho uma vez por capítulo novo, para cada diário (guardado na ficha do usuário).
+    const conferirJornada = () => {
+      const j = atual?.jornada;
+      if (!j || (game.user.getFlag('atlas','jornadas')?.[atual.diario] ?? 0) >= j.capitulo) return;
+      const diario = atual.diario;
+      cartaoJornada(secao.querySelector('.quadro'), j, {
+        abrirDiario:abrirPainel,
+        fechar:() => game.user.setFlag('atlas','jornadas',{[diario]:j.capitulo})
+      });
+    };
+    seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; pintarEmblema(); pintarViva(); contar(); conferirNovidades(false); aplicar(); conferirJornada(); };
     conferirNovidades(!gm);
+    conferirJornada();
     // A ficha viva e a bolsa acompanham as mudanças na ficha de ator.
     let adiadoViva;
     const fichaAlterada = doc => {
@@ -206,6 +217,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
         preencher();
         conferirNovidades(!gm);
         aplicar(false);
+        conferirJornada();
       },400);
     };
     const registrosEventos = ['createJournalEntry','updateJournalEntry','deleteJournalEntry'];

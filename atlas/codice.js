@@ -164,6 +164,7 @@ export function juntarVisoes(visoes) {
   return {
     tipo:'grupo', diario:'grupo:'+visoes.map(v => v.diario).join('+'),
     nome:visoes.map(nomeCurto).join(' e '), ate_episodio:Math.max(...visoes.map(v => v.ate_episodio ?? 0)),
-    registros:[...registros.values()], mapa
+    registros:[...registros.values()], mapa,
+    jornada:visoes.map(v => v.jornada).filter(Boolean).sort((a, b) => b.capitulo - a.capitulo)[0] ?? null
   };
 }

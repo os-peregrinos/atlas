@@ -11,8 +11,10 @@ function validar(dados) {
   const mapaOk = mapa => mapa === undefined || mapa === null || (Array.isArray(mapa.pontos) && Array.isArray(mapa.areas) && (mapa.linhas === undefined || Array.isArray(mapa.linhas)) && Array.isArray(mapa.arvores) && Array.isArray(mapa.trechos) && Array.isArray(mapa.eventos) && Number.isFinite(mapa.inicio) && Number.isFinite(mapa.fim));
   const lista = registros => Array.isArray(registros) && registros.every(r =>
     texto(r.id) && texto(r.nome) && r.categoria in rotulos && Array.isArray(r.historico));
-  if (dados?.versao !== 1 || !Number.isSafeInteger(dados.ate_episodio) || !lista(dados.mestre) || !mapaOk(dados.mapa)
-    || !Array.isArray(dados.personagens) || !dados.personagens.every(p => texto(p.id) && texto(p.nome) && lista(p.registros) && mapaOk(p.mapa)
+  const jornadaOk = j => j === undefined || j === null || (Number.isSafeInteger(j.capitulo) && typeof j.titulo === 'string'
+    && ['estado','pontas','gancho'].every(k => typeof (j[k] ?? '') === 'string'));
+  if (dados?.versao !== 1 || !Number.isSafeInteger(dados.ate_episodio) || !lista(dados.mestre) || !mapaOk(dados.mapa) || !jornadaOk(dados.jornada)
+    || !Array.isArray(dados.personagens) || !dados.personagens.every(p => texto(p.id) && texto(p.nome) && lista(p.registros) && mapaOk(p.mapa) && jornadaOk(p.jornada)
       && (p.observadores===undefined || Array.isArray(p.observadores) && p.observadores.every(texto)))) {
     throw Error('Contrato de registros inválido.');
   }
@@ -30,7 +32,7 @@ export async function sincronizarRegistros(dados) {
   if (!game.user.isGM) throw Error('Só o mestre sincroniza os registros.');
   validar(dados);
   const alvos = [{tipo:'mestre', id:'mestre', nome:'Registros · Mestre', ate_episodio:dados.ate_episodio,
-    registros:dados.mestre, mapa:dados.mapa ?? null, ownership:{default:0}, donos:[]}];
+    registros:dados.mestre, mapa:dados.mapa ?? null, jornada:dados.jornada ?? null, ownership:{default:0}, donos:[]}];
   for (const p of dados.personagens) {
     const atores = game.actors.filter(a => a.type === 'character' && normalizar(a.name) === normalizar(p.nome));
     if (atores.length>1) throw Error('Há mais de uma ficha com o nome '+p.nome+'.');
@@ -41,7 +43,7 @@ export async function sincronizarRegistros(dados) {
     // Donos da ficha e usuários indicados veem o diário (nível de observador, sem editar), sem tocar na ficha.
     const donos = [...new Set([...(ator ? game.users.filter(u => !u.isGM && ator.testUserPermission(u, 'OWNER')) : []), ...indicados])];
     alvos.push({tipo:'personagem', id:p.id, nome:'Registros · '+p.nome, personagem:p.nome, ate_episodio:dados.ate_episodio,
-      registros:p.registros, mapa:p.mapa ?? null, ownership:{default:0, ...Object.fromEntries(donos.map(u => [u.id, 2]))},
+      registros:p.registros, mapa:p.mapa ?? null, jornada:p.jornada ?? null, ownership:{default:0, ...Object.fromEntries(donos.map(u => [u.id, 2]))},
       donos:donos.map(u => u.name), ator:ator?.id ?? null});
   }
   const atuais = game.journal.contents.filter(d => d.getFlag('atlas', chave));
@@ -127,6 +129,56 @@ function teia(f, codice, abrir) {
 }
 
 // Monta o diário de uma visão (a do mestre ou a de um personagem). Devolve {liberar, abrir}.
+// Número do capítulo em algarismos romanos, como nos livros.
+export function romano(n) {
+  const casas = [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+  let saida = '';
+  for (const [v, l] of casas) while (n >= v) { saida += l; n -= v; }
+  return saida;
+}
+
+// Cartão "Na última jornada": onde o grupo ficou, o que segue sem resposta e o que vem a seguir.
+// acoes: {abrirDiario?, fechar} — o cartão se remove sozinho ao fechar.
+export function cartaoJornada(raiz, jornada, acoes = {}) {
+  raiz.querySelector(':scope > .jornada-cartao')?.remove();
+  const fundo = criar('div', 'jornada-cartao');
+  const cartao = criar('article', 'jornada');
+  cartao.setAttribute('role', 'dialog');
+  cartao.setAttribute('aria-label', 'Na última jornada');
+  const topo = criar('div', 'jornada-topo');
+  const selo = criar('span', 'selo-jornada'); selo.append(icone('fa-scroll'));
+  const titulos = criar('div');
+  titulos.append(criar('small', '', 'Na última jornada'),
+    criar('h3', '', 'Capítulo ' + romano(jornada.capitulo) + (jornada.titulo ? ' · ' + jornada.titulo : '')));
+  topo.append(selo, titulos);
+  cartao.append(topo);
+  for (const [chave, rotulo, ic] of [['estado', 'Onde ficamos', 'fa-campground'], ['pontas', 'O que segue sem resposta', 'fa-circle-question'],
+    ['gancho', 'O que vem a seguir', 'fa-route']]) {
+    if (!jornada[chave]) continue;
+    const parte = criar('section');
+    const h = criar('h4'); h.append(icone(ic), criar('span', '', rotulo));
+    parte.append(h, criar('p', '', jornada[chave]));
+    cartao.append(parte);
+  }
+  const rodape = criar('div', 'jornada-rodape');
+  const sair = () => { fundo.remove(); acoes.fechar?.(); };
+  if (acoes.abrirDiario) {
+    const b = botao('jornada-diario', icone('fa-book-open'), criar('span', '', 'Abrir o diário'));
+    b.onclick = () => { sair(); acoes.abrirDiario(); };
+    rodape.append(b);
+  }
+  const seguir = botao('jornada-seguir', icone('fa-person-hiking'), criar('span', '', 'Seguir viagem'));
+  seguir.onclick = sair;
+  rodape.append(seguir);
+  cartao.append(rodape);
+  fundo.append(cartao);
+  fundo.onclick = e => { if (e.target === fundo) sair(); };
+  fundo.onkeydown = e => { if (e.key === 'Escape') sair(); };
+  raiz.append(fundo);
+  seguir.focus();
+  return fundo;
+}
+
 // extras (todos opcionais, dados pelo Foundry): bolsa (nomes de itens na ficha do personagem), novas (ids com novidade),
 // compartilhar(html) para o chat e quadro {ler, gravar, outros} para o quadro de investigação.
 export function montarRegistros(raiz, visao, extras = {}) {
@@ -160,6 +212,13 @@ export function montarRegistros(raiz, visao, extras = {}) {
   const fixada = (fichaId, texto) => quadro?.pinos.some(p => p.ficha === fichaId && p.texto === texto);
 
   painel.append(criar('h2', '', visao.tipo === 'mestre' ? 'Diário do Mestre' : 'Diário de ' + visao.nome));
+  if (visao.jornada) {
+    const faixa = botao('jornada-faixa', icone('fa-scroll'), criar('span', '', 'Na última jornada'),
+      criar('small', '', 'Capítulo ' + romano(visao.jornada.capitulo)));
+    faixa.title = 'Onde o grupo ficou e o que vem a seguir';
+    faixa.onclick = () => cartaoJornada(raiz, visao.jornada);
+    painel.append(faixa);
+  }
   const pistas = codice.fichas.flatMap(f => f.pistas.map(p => ({...p, ficha:f.id})));
   const busca = criar('input'); busca.type = 'search'; busca.placeholder = 'Procurar no diário';
   const filtros = criar('div', 'registros-filtros');

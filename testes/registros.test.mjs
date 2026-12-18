@@ -124,3 +124,21 @@ test('o almanaque entrega a cada personagem só as pistas que ouviu e o estado d
   assert.equal(r.mestre.find(x=>x.nome==='Rei Secreto').rumores.length, 1);
   assert.ok(!/transcri|0:01:00|fonte/.test(JSON.stringify(r)));
 });
+
+test('o retrato do capítulo vira resumo e o fim da jornada vai a quem esteve nele, sem antecipar o seguinte',async()=>{
+  const raiz = await montar();
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Primeiro', pistas:[], missoes:[],
+    sabe:{'Velha Vendedora':'Vende pães na estrada.'}, jornada:{estado_final:'O grupo acampa.', pontas_soltas:'Quem é o rei?', gancho:'A estrada segue.'}}));
+  await writeFile(join(pasta, 'cap02.json'), JSON.stringify({capitulo:2, titulo:'Segundo', pistas:[], missoes:[],
+    sabe:{'Velha Vendedora':'Revelada como rainha.'}, jornada:{estado_final:'Futuro.'}}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const velha = r.mestre.find(x=>x.nome==='Velha Vendedora');
+  assert.equal(velha.resumo, 'Vende pães na estrada.');
+  const ana = r.personagens.find(p=>p.id==='pj_a');
+  assert.equal(ana.registros.find(x=>x.nome==='Velha Vendedora').resumo, 'Vende pães na estrada.');
+  assert.ok(!JSON.stringify(r).includes('rainha') && !JSON.stringify(r).includes('Futuro'));
+  assert.deepEqual(r.jornada, {capitulo:1, titulo:'Primeiro', estado:'O grupo acampa.', pontas:'Quem é o rei?', gancho:'A estrada segue.'});
+  assert.deepEqual(ana.jornada, r.jornada);
+});

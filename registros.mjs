@@ -97,14 +97,23 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
 
 // Almanaque de cada capítulo (campanha/cartografia/almanaque/capNN.json): pistas com quem disse, onde, quando e
 // quem ouviu, e o estado das missões no fim do capítulo. O campo "fonte" é de bastidor e nunca segue para a mesa.
+// "sabe" é o retrato de cada ficha no capítulo (vale o do capítulo mais recente até o gravado); "jornada" é o
+// fim do último capítulo gravado: estado do grupo, pontas soltas e o gancho para a próxima.
 async function lerAlmanaque(raiz, ate) {
-  const almanaque = {pistas:[], missoes:new Map()};
+  const almanaque = {pistas:[], missoes:new Map(), sabe:new Map(), jornada:null};
   for (let cap = 1; cap <= ate; cap++) {
     let arquivo;
     try { arquivo = JSON.parse(await readFile(join(raiz, 'campanha/cartografia/almanaque/cap'+String(cap).padStart(2, '0')+'.json'), 'utf8')); }
     catch (erro) { if (erro.code === 'ENOENT') continue; throw erro; }
     almanaque.pistas.push(...(arquivo.pistas ?? []));
     for (const m of arquivo.missoes ?? []) almanaque.missoes.set(norm(m.ficha), m);
+    for (const [titulo, texto] of Object.entries(arquivo.sabe ?? {})) almanaque.sabe.set(norm(titulo), texto);
+    if (cap === ate && arquivo.jornada) {
+      const j = arquivo.jornada;
+      const jornada = {capitulo:cap, titulo:arquivo.titulo ?? '', estado:doMundo(j.estado_final),
+        pontas:doMundo(j.pontas_soltas), gancho:doMundo(j.gancho)};
+      if (jornada.estado || jornada.pontas || jornada.gancho) almanaque.jornada = jornada;
+    }
   }
   return almanaque;
 }
@@ -115,6 +124,7 @@ export const doMundo = texto => String(texto ?? '').split(/(?<=[.!?])\s+/).filte
 
 export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   const jogadores = await lerPasta(raiz, 'Personagens dos Jogadores');
+  const almanaque = await lerAlmanaque(raiz, ateEpisodio);
   const eventos = (await lerPasta(raiz, 'Eventos')).filter(e => e.historico?.[0]?.revelacao?.episodio <= ateEpisodio);
   // presença: chave do instante -> conjunto de personagens; nome de entidade -> conjunto, por evento
   const presentes = new Map();
@@ -145,9 +155,11 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       // Visão geral, estado e rumores descrevem a ficha inteira, de todos os capítulos: só seguem quando nada
       // dela passa do capítulo gravado. Frases de bastidor ("episódio", "dossiê"...) nunca seguem.
       const completa = entradas.length === (d.historico ?? []).length;
+      // Retrato do capítulo: o que a crônica diz da ficha naquele ponto, sem antecipar os seguintes.
+      const retrato = doMundo(almanaque.sabe.get(nome));
       mestre.push({
         id:d.id, categoria, nome:d.titulo,
-        resumo:completa ? doMundo(d.visao_geral) : '', situacao:completa ? doMundo(d.estado_atual?.situacao?.texto) : '',
+        resumo:completa ? doMundo(d.visao_geral) || retrato : retrato, situacao:completa ? doMundo(d.estado_atual?.situacao?.texto) : '',
         localizacao:completa ? doMundo(d.estado_atual?.localizacao_atual?.texto) : '',
         rumores:completa ? (d.rumores ?? []).map(r => ({tipo:r.tipo, texto:doMundo(r.texto)})).filter(r => r.texto) : [],
         historico:entradas.map(resumo)
@@ -159,12 +171,12 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
           return noEvento.some(ev => ev.quem.includes(id) && ev.conhecido && ev.chave === k && ev.texto.includes(nome))
             || noEvento.some(ev => ev.quem.includes(id) && ev.texto.includes(nome) && ev.chave === k);
         });
-        if (visiveis.length) destino.registros.push({id:d.id, categoria, nome:d.titulo, historico:visiveis.map(resumo)});
+        if (visiveis.length) destino.registros.push({id:d.id, categoria, nome:d.titulo, ...(retrato ? {resumo:retrato} : {}),
+          historico:visiveis.map(resumo)});
       }
     }
   }
   // Pistas e missões do almanaque: o mestre recebe todas; cada personagem, só o que ouviu ou assumiu.
-  const almanaque = await lerAlmanaque(raiz, ateEpisodio);
   const porTitulo = new Map(mestre.map(r => [norm(r.nome), r]));
   const idDoPj = new Map(jogadores.map(p => [norm(p.titulo), p.id]));
   const comoPista = x => ({tipo:x.tipo, texto:doMundo(x.texto), de:x.de ?? null, local:x.local ?? null,
@@ -208,5 +220,9 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
     const ids = new Set(p.registros.map(r => r.id));
     p.mapa = montarMapa(rotas, jogadores, ids, p.id);
   });
-  return {versao:1, ate_episodio:ateEpisodio, mestre, mapa:mapaMestre, personagens};
+  // O fim da jornada vai ao mestre e a quem esteve no último capítulo gravado.
+  const noUltimo = new Set(noEvento.filter(ev => eventos.some(e => chave(e.historico[0].revelacao) === ev.chave
+    && e.historico[0].revelacao.episodio === ateEpisodio)).flatMap(ev => ev.quem));
+  if (almanaque.jornada) personagens.forEach(p => { if (noUltimo.has(p.id)) p.jornada = almanaque.jornada; });
+  return {versao:1, ate_episodio:ateEpisodio, mestre, mapa:mapaMestre, personagens, ...(almanaque.jornada ? {jornada:almanaque.jornada} : {})};
 }

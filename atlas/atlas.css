@@ -335,3 +335,22 @@
 .atlas-cartao h3 { margin:3px 0; border:0; font-size:15px; color:#10282f; }
 .atlas-cartao p { margin:3px 0; font-size:13px; line-height:1.35; }
 .atlas-cartao footer { margin-top:4px; font:italic 11px Georgia,serif; color:#6b5a38; }
+
+/* Na última jornada: cartão de pergaminho sobre o mapa e a faixa no topo do diário. */
+.peregrinos-atlas .jornada-cartao { position:absolute; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(12,18,20,.55); backdrop-filter:blur(1.5px); }
+.peregrinos-atlas .jornada { width:min(520px,100%); max-height:100%; overflow:auto; box-sizing:border-box; padding:18px 20px 14px; border:1px solid #6b5a38; border-radius:8px; background:linear-gradient(#fbf3e1,#ecdcb8); color:#2b2117; font-family:Georgia,serif; box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 0 0 4px rgba(255,250,235,.55), inset 0 0 0 5px rgba(107,90,56,.35); animation:atlas-jornada .35s ease-out; }
+@keyframes atlas-jornada { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:none; } }
+.peregrinos-atlas .jornada .jornada-topo { display:flex; align-items:center; gap:12px; margin-bottom:8px; padding-bottom:8px; border-bottom:1px solid rgba(107,90,56,.4); }
+.peregrinos-atlas .jornada .selo-jornada { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:50%; background:#7a2e22; color:#f3e2b8; font-size:18px; box-shadow:0 0 0 3px #d9bf7f, 0 2px 4px rgba(0,0,0,.4); }
+.peregrinos-atlas .jornada .jornada-topo small { display:block; font:600 11px system-ui; color:#7a5f2c; text-transform:uppercase; letter-spacing:.12em; }
+.peregrinos-atlas .jornada h3 { margin:2px 0 0; border:0; font-size:19px; color:#10282f; }
+.peregrinos-atlas .jornada section { margin:10px 0; }
+.peregrinos-atlas .jornada h4 { display:flex; align-items:center; gap:7px; margin:0 0 3px; border:0; font:600 12px system-ui; color:#7a2e22; text-transform:uppercase; letter-spacing:.06em; }
+.peregrinos-atlas .jornada p { margin:0; font-size:14px; line-height:1.5; }
+.peregrinos-atlas .jornada .jornada-rodape { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+.peregrinos-atlas .jornada button { display:inline-flex; align-items:center; gap:6px; width:auto; height:auto; min-height:0; margin:0; padding:6px 12px; line-height:1.2; flex:none; border-radius:4px; font:600 13px system-ui; cursor:pointer; }
+.peregrinos-atlas .jornada button.jornada-seguir { background:#10282f; color:#f3e2b8; border:1px solid #10282f; }
+.peregrinos-atlas .jornada button.jornada-diario { background:transparent; color:#10282f; border:1px solid #6b5a38; }
+.peregrinos-atlas .codice button.jornada-faixa { display:flex; align-items:center; gap:8px; width:100%; margin:0 0 8px; padding:7px 10px; border:1px solid #b08d4a; border-radius:5px; background:linear-gradient(90deg,rgba(122,46,34,.18),rgba(217,191,127,.12)); color:inherit; text-align:left; }
+.peregrinos-atlas .codice button.jornada-faixa i { color:#d9bf7f; }
+.peregrinos-atlas .codice button.jornada-faixa small { margin-left:auto; opacity:.75; font-size:11px; }

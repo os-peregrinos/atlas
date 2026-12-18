@@ -68,3 +68,9 @@ test('junta dois personagens do mesmo jogador e diz quem viu cada coisa', () => 
   const c = montarCodice(j.registros, {ateEpisodio:1});
   assert.deepEqual(c.ficha('n1').historico[0].quem, ['Ana', 'Beto']);
 });
+
+test('o diário conjunto leva o fim da jornada mais recente',()=>{
+  const j1 = {capitulo:1, titulo:'Um', estado:'a', pontas:'', gancho:''}, j2 = {capitulo:2, titulo:'Dois', estado:'b', pontas:'', gancho:''};
+  const v = juntarVisoes([{diario:'x', nome:'Ana Alfa', registros:[], jornada:j1}, {diario:'y', nome:'Beto Beta', registros:[], jornada:j2}]);
+  assert.equal(v.jornada.capitulo, 2);
+});
