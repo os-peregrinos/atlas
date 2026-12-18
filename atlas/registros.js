@@ -76,15 +76,26 @@ const criar = (etiqueta, classe, texto) => {
 };
 const icone = (classe, extra = '') => { const i = criar('i', 'fa-solid '+classe+(extra ? ' '+extra : '')); i.setAttribute('aria-hidden','true'); return i; };
 const botao = (classe, ...filhos) => { const b = criar('button', classe); b.type = 'button'; b.append(...filhos); return b; };
-// Retrato: a ficha de ator do Foundry com o mesmo nome, se o usuário puder vê-la.
-const atorDe = ficha => {
-  if (!['npc','criatura','divindade'].includes(ficha.categoria)) return null;
-  const ator = globalThis.game?.actors?.find?.(a => normal(a.name) === normal(ficha.nome));
-  return ator && ator.testUserPermission?.(game.user, 'LIMITED') ? ator : null;
+// Ficha do Foundry ligada a uma carta. O mestre abre a de qualquer ator ou item com o mesmo nome; o jogador,
+// só o que pertence ao personagem dele: o próprio ator ou um item que está na ficha desse ator.
+export const docDe = ficha => {
+  const jogo = globalThis.game;
+  if (!jogo?.actors) return null;
+  const mesmo = d => normal(d.name) === normal(ficha.nome);
+  const ehItem = ['item','documento'].includes(ficha.categoria);
+  const ehAtor = ['npc','criatura','divindade'].includes(ficha.categoria);
+  if (!ehItem && !ehAtor) return null;
+  if (jogo.user?.isGM) {
+    if (ehAtor) return jogo.actors.find(mesmo) ?? null;
+    return jogo.items?.find?.(mesmo) ?? jogo.actors.contents?.flatMap(a => a.items?.contents ?? []).find(mesmo) ?? null;
+  }
+  const meus = (jogo.actors.contents ?? []).filter(a => a.isOwner);
+  if (ehAtor) return meus.find(mesmo) ?? null;
+  return meus.flatMap(a => a.items?.contents ?? []).find(mesmo) ?? null;
 };
 const selo = (ficha, grande = false) => {
   const tipo = ficha.tipo, s = criar('span', 'selo cor-'+tipo.cor+(grande ? ' grande' : ''));
-  const img = atorDe(ficha)?.img;
+  const img = docDe(ficha)?.img;
   if (img && !/mystery-man/.test(img)) { const i = criar('img'); i.src = img; i.alt = ''; s.append(i); s.classList.add('retrato'); }
   else s.append(icone(tipo.icone));
   return s;
@@ -186,7 +197,7 @@ export function montarRegistros(raiz, visao) {
     nomes.append(criar('h3', '', f.nome), criar('p', 'subtitulo cor-'+f.tipo.cor, f.tipo.um + (f.situacao ? ' · ' + f.situacao.replace(/\.$/, '') : '')));
     topo.append(selo(f, true), nomes);
     ficha.append(topo);
-    const ator = atorDe(f);
+    const ator = docDe(f);
     if (ator) {
       const abrirAtor = botao('ver-mapa', icone('fa-id-card'), criar('span', '', 'Abrir ficha'));
       abrirAtor.onclick = () => ator.sheet?.render(true);
