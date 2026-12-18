@@ -99,6 +99,12 @@ export function estiloDeToril(base) {
         layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#9c7b59',
           'line-width':['interpolate',['linear'],['zoom'],5,.4,8,1.15,14,2.4],
           'line-opacity':['interpolate',['linear'],['zoom'],14.75,['case',['==',['get','viaRegional'],true],.8,0],15.8,['case',['==',['get','temMargens'],true],0,.8]]}},
+      // Pátio = chão gasto, da mesma cor e tinta da estrada, como nos mapas de Mike Schley (Saltmarsh, Scardale, Conch):
+      // a tinta do pátio vem antes da faixa (a estrada a cobre onde entra) e o preenchimento vem depois da tinta das vias
+      // (apaga as bordas da estrada por dentro), então estrada e pátio viram um chão só.
+      {id:'tinta-patios-vila',type:'line',source:'vila',filter:filtro('patio'),minzoom:15.2,
+        layout:{'line-join':'round'},paint:{'line-color':'#7d6142','line-width':['interpolate',['linear'],['zoom'],15.2,.6,18,2.4],
+          'line-opacity':['interpolate',['linear'],['zoom'],15.2,0,16.3,.8]}},
       {id:'margens-viarias-vila',type:'fill',source:'vila',minzoom:14.75,
         filter:['in',['get','tipo'],['literal',['faixa-estrada','faixa-caminho']]],
         paint:{'fill-color':'#faefd4','fill-opacity':['interpolate',['linear'],['zoom'],14.75,0,15.8,1]}},
@@ -108,10 +114,10 @@ export function estiloDeToril(base) {
           'line-opacity':['interpolate',['linear'],['zoom'],15.2,0,16.3,.8]}},
       {id:'vila-referencia-destaque',type:'line',source:'vila',filter:['==',['get','ref'],''],
         layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#745222','line-width':4.5,'line-opacity':.85}},
-      {id:'patios-vila',type:'fill',source:'vila',filter:filtro('patio'),minzoom:15.3,
-        paint:{'fill-color':'#cbbb92','fill-opacity':['interpolate',['linear'],['zoom'],15.3,0,17,.85]}},
+      {id:'patios-vila',type:'fill',source:'vila',filter:filtro('patio'),minzoom:14.75,
+        paint:{'fill-color':'#faefd4','fill-opacity':['interpolate',['linear'],['zoom'],14.75,0,15.8,1]}},
       {id:'tinta-areas-vila',type:'line',source:'vila',minzoom:14.6,
-        filter:['in',['get','tipo'],['literal',['lavoura','patio','lagoa']]],
+        filter:['in',['get','tipo'],['literal',['lavoura','lagoa']]],
         layout:{'line-join':'round'},paint:{'line-color':'#5b4a33','line-width':['interpolate',['linear'],['zoom'],14.6,.25,18,1],
           'line-opacity':['interpolate',['linear'],['zoom'],14.6,0,16,.55]}},
       {id:'cercas-vila',type:'line',source:'vila',filter:filtro('cerca'),minzoom:15.8,
