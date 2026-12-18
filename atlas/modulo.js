@@ -5,6 +5,7 @@ import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
 import { consultarRegistros, sincronizarRegistros, montarRegistros } from './registros.js';
 import { juntarVisoes } from './codice.js';
+import { icones } from './icones.js';
 
 class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
@@ -41,21 +42,48 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     };
     let visoes = ordenar(consultarRegistros());
     let atual = visoes[0] ?? null;
+    // Grupo da visão: a ficha de quem consulta (olho do mestre ou a inicial do personagem), o seletor e o diário.
+    const grupoVisao = document.createElement('nav');
+    grupoVisao.className = 'grupo-menu visao-atual';
+    grupoVisao.setAttribute('aria-label','Quem consulta');
+    const emblema = document.createElement('span');
+    emblema.className = 'emblema';
     const seletor = document.createElement('select');
     seletor.title = 'Quem está consultando o Atlas';
     seletor.className = 'visao';
-    cabecalho.append(seletor);
+    grupoVisao.append(emblema, seletor);
+    cabecalho.append(grupoVisao);
+    let contar = () => {};
+    const pintarEmblema = () => {
+      emblema.replaceChildren();
+      if (!atual || atual.tipo==='mestre') { emblema.innerHTML = icones.olho; emblema.style.removeProperty('--cor'); emblema.title = 'Olho do Mestre'; return; }
+      const pjs = Object.values(atual.mapa?.personagens ?? {});
+      const nomes = atual.tipo==='grupo' ? pjs.map(p=>p.nome) : [atual.nome];
+      for (const nome of nomes) {
+        const pj = pjs.find(p=>p.nome===nome);
+        const bola = document.createElement('span');
+        bola.className = 'inicial';
+        bola.textContent = nome.trim()[0];
+        if (pj?.cor) bola.style.setProperty('--cor', pj.cor);
+        emblema.append(bola);
+      }
+      emblema.title = atual.nome;
+    };
     const preencher = () => {
       seletor.replaceChildren(...visoes.map(v=>new Option(v.tipo==='mestre' ? 'Olho do Mestre' : v.tipo==='grupo' ? v.nome+' (juntos)' : v.nome, v.diario)));
       if (atual) seletor.value = atual.diario;
       seletor.hidden = visoes.length<2;
+      pintarEmblema();
+      contar();
     };
     preencher();
 
     let painel = null;
     const botaoRegistros = document.createElement('button');
     botaoRegistros.type = 'button';
-    botaoRegistros.textContent = 'Diário';
+    botaoRegistros.className = 'diario-botao';
+    botaoRegistros.innerHTML = icones.diario+'<span>Diário</span><b class="contagem"></b>';
+    contar = () => { const b = botaoRegistros.querySelector('.contagem'); b.textContent = atual?.registros?.length ? String(atual.registros.length) : ''; b.hidden = !b.textContent; };
     botaoRegistros.title = 'Rostos, lugares, achados, missões e pistas';
     const abrirPainel = () => {
       if (painel) return;
@@ -70,13 +98,14 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     }
     botaoRegistros.setAttribute('aria-expanded','false');
     botaoRegistros.onclick = () => painel ? fecharPainel() : abrirPainel();
-    cabecalho.append(botaoRegistros);
+    grupoVisao.append(botaoRegistros);
+    contar();
     liberacoes.push(fecharPainel);
     const aplicar = (voar=true) => {
       secao.dispatchEvent(new CustomEvent('atlas:visao',{detail:{voar}}));
       if (painel) { fecharPainel(); abrirPainel(); }
     };
-    seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; aplicar(); };
+    seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; pintarEmblema(); contar(); aplicar(); };
     const registrosAlterados = diario => {
       if (!diario.getFlag?.('atlas','registros')) return;
       clearTimeout(this.adiado);
@@ -97,8 +126,10 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       arquivo.accept = '.json';
       const importar = document.createElement('button');
       importar.type = 'button';
-      importar.textContent = 'Importar';
-      importar.title = 'Importar cartografia da campanha';
+      importar.className = 'so-icone mestre';
+      importar.innerHTML = icones.importar;
+      importar.title = 'Importar o mapa regional (só o mestre)';
+      importar.setAttribute('aria-label', importar.title);
       importar.onclick = () => arquivo.click();
       arquivo.onchange = async () => {
         try {

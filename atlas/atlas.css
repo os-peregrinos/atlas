@@ -207,7 +207,7 @@
 .peregrinos-atlas .trilha input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:26px; margin-top:-3px; border-radius:4px; background:#e5c487; border:2px solid #10282f; box-shadow:0 0 0 1px #e5c487; }
 .peregrinos-atlas .trilha input[type=range]::-moz-range-thumb { width:14px; height:24px; border-radius:4px; background:#e5c487; border:2px solid #10282f; }
 .peregrinos-atlas .trilha .marcos { position:absolute; inset:0; pointer-events:none; }
-.peregrinos-atlas .trilha .marco { position:absolute; top:50%; width:9px; height:9px; padding:0; transform:translate(-50%,-50%) rotate(45deg); background:#10282f; border:1px solid #fff6e1; border-radius:1px; pointer-events:auto; cursor:pointer; z-index:1; }
+.peregrinos-atlas .trilha .marco { position:absolute; top:50%; box-sizing:border-box; width:9px; height:9px; min-width:0; min-height:0; max-width:9px; max-height:9px; margin:0; line-height:0; padding:0; transform:translate(-50%,-50%) rotate(45deg); background:#10282f; border:1px solid #fff6e1; border-radius:1px; pointer-events:auto; cursor:pointer; z-index:1; }
 .peregrinos-atlas .trilha .marco.passado { background:#e5c487; border-color:#10282f; }
 .peregrinos-atlas .trilha .marco:hover { transform:translate(-50%,-50%) rotate(45deg) scale(1.5); }
 .peregrinos-atlas .linha-tempo .agora { display:flex; align-items:baseline; gap:7px; margin:2px 2px 6px; padding:6px 10px; border-radius:6px; background:#10282f; border-left:3px solid #e5c487; }
@@ -228,3 +228,32 @@
 .peregrinos-atlas .codice .filtro .nome { display:none; }
 .peregrinos-atlas .codice .filtro[aria-pressed=true] .nome, .peregrinos-atlas .codice .filtro:first-child .nome { display:inline; }
 .peregrinos-atlas .codice .filtro b { font-weight:bold; color:#fff6e1; }
+/* Menu do topo em grupos, com ícones (mapa.js + modulo.js) */
+.peregrinos-atlas header { gap:10px; }
+.peregrinos-atlas header .grupo-menu { display:flex; align-items:center; gap:2px; padding:3px; border:1px solid #3e5c60; border-radius:8px; background:#10282f; }
+.peregrinos-atlas header .grupo-menu button { display:inline-flex; align-items:center; gap:6px; border-color:transparent; background:transparent; }
+.peregrinos-atlas header .grupo-menu button:is(:hover,[aria-pressed=true],[aria-expanded=true]) { border-color:#e6c589; background:#24434a; }
+.peregrinos-atlas header .icone { flex:none; color:#e5c487; }
+.peregrinos-atlas header form { position:relative; }
+.peregrinos-atlas header form .lupa { position:absolute; left:9px; top:50%; transform:translateY(-50%); pointer-events:none; display:flex; }
+.peregrinos-atlas header input[type=search] { padding-left:30px; }
+.peregrinos-atlas header .visao-atual { margin-left:auto; gap:6px; padding:3px 4px 3px 6px; border-color:#ac986a; }
+.peregrinos-atlas header .visao-atual select { border-color:transparent; background:#1b3a42; font:bold 13px Georgia,serif; }
+.peregrinos-atlas header .emblema { display:flex; align-items:center; justify-content:center; min-width:28px; height:28px; color:#e5c487; }
+.peregrinos-atlas header .emblema .icone { width:20px; height:20px; }
+.peregrinos-atlas header .emblema .inicial { width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--cor,#e5c487); color:#10282f; font:bold 13px Georgia,serif; border:2px solid #10282f; box-shadow:0 0 0 1px var(--cor,#e5c487); }
+.peregrinos-atlas header .emblema .inicial + .inicial { margin-left:-8px; }
+.peregrinos-atlas header .diario-botao { background:#e5c487 !important; color:#10282f !important; border-color:#e5c487 !important; font-weight:bold; }
+.peregrinos-atlas header .diario-botao .icone { color:#10282f; }
+.peregrinos-atlas header .diario-botao[aria-expanded=true] { background:#fff6e1 !important; }
+.peregrinos-atlas header .diario-botao .contagem { min-width:18px; padding:0 5px; border-radius:9px; background:#10282f; color:#e5c487; font-size:11px; line-height:18px; text-align:center; }
+.peregrinos-atlas header .so-icone { padding:6px 8px; }
+@container (max-width:900px) { .peregrinos-atlas header .grupo-menu button span:not(.contagem) { display:none; } .peregrinos-atlas header .diario-botao span { display:inline; } }
+/* Legenda visual do mapa (legenda.js) */
+.peregrinos-atlas .botao-legenda { position:absolute; left:10px; bottom:40px; z-index:4; display:inline-flex; align-items:center; gap:6px; width:auto; height:auto; padding:5px 10px; border:1px solid #ac986a; border-radius:6px; background:#10282fe6; color:#fff6e1; font:13px Georgia,serif; cursor:pointer; }
+.peregrinos-atlas .botao-legenda .icone { color:#e5c487; }
+.peregrinos-atlas .botao-legenda[aria-expanded=true] { background:#24434a; }
+.peregrinos-atlas .legenda-mapa { position:absolute; left:10px; bottom:76px; z-index:5; display:grid; grid-template-columns:repeat(2,minmax(150px,1fr)); gap:6px 12px; max-height:60%; overflow:auto; padding:10px 12px 12px; background:#f3ead0; color:#2b2a1f; border:2px solid #6b5a3a; border-radius:4px; box-shadow:0 0 0 3px #f3ead0, 0 0 0 4px #6b5a3a, 0 6px 18px #0007; }
+.peregrinos-atlas .legenda-mapa .titulo-legenda { grid-column:1/-1; text-align:center; font:bold 15px Georgia,serif; letter-spacing:.18em; text-transform:uppercase; border-bottom:1px solid #6b5a3a; padding-bottom:4px; }
+.peregrinos-atlas .legenda-mapa .simbolo { display:flex; align-items:center; gap:9px; font:13px Georgia,serif; }
+.peregrinos-atlas .legenda-mapa .arte { flex:none; width:44px; height:44px; border:1.5px solid #2b2a1f; box-shadow:1px 1px 0 #6b5a3a; line-height:0; }

@@ -6,6 +6,7 @@ import { buscar, indexar, pontos, validarAtlas } from './nucleo.js';
 import { estiloDeToril } from './estilo.js';
 import { obterMundo } from './mundos.js';
 import { ferramentas } from './ferramentas.js';
+import { icones } from './icones.js';
 
 const cache = new Map();
 async function carregar(indice,signal) {
@@ -24,15 +25,20 @@ function interfaceMapa(raiz) {
     <header>
       <strong></strong>
       <form role="search">
-        <input type="search" placeholder="Buscar lugar ou apelido…" aria-label="Localidade" autocomplete="off" disabled>
+        <span class="lupa">${icones.procurar}</span>
+        <input type="search" placeholder="Procurar lugar ou apelido…" aria-label="Localidade" autocomplete="off" disabled>
         <div class="sugestoes"></div>
       </form>
       <select class="pavimento" aria-label="Pavimento" hidden></select>
-      <button class="inicio" title="Voltar à vista inicial">Início</button>
-      <button class="mundo">Mundo</button>
-      <button class="medir" aria-pressed="false" disabled>Régua</button>
-      <button class="camadas" aria-expanded="false">Camadas</button>
-      <button class="tela" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+      <nav class="grupo-menu viajar" aria-label="Viajar">
+        <button class="inicio" title="Voltar à vista inicial">${icones.inicio}<span>Início</span></button>
+        <button class="mundo" title="Ver o mundo inteiro">${icones.mundo}<span>Mundo</span></button>
+      </nav>
+      <nav class="grupo-menu ferramentas" aria-label="Ferramentas">
+        <button class="medir" aria-pressed="false" title="Medir distâncias e tempo de viagem" disabled>${icones.corda}<span>Corda de medir</span></button>
+        <button class="camadas" aria-expanded="false" title="Escolher o que aparece no mapa">${icones.lentes}<span>Lentes</span></button>
+        <button class="tela" title="Tela cheia" aria-label="Tela cheia">${icones.tela}</button>
+      </nav>
     </header>
     <div class="regua" hidden><span class="total"></span><button class="desfazer">Desfazer</button>
       <button class="limpar">Limpar</button><button class="fixar" title="Concluir a medida. Clique no mapa para iniciar outra.">Concluir</button></div>

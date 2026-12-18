@@ -5,6 +5,8 @@ import { controleDeTempo, periodoDoDia } from './tempo.js';
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
 import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
 import { feicoesDaCampanha, itensDoMapa } from './arte.js';
+import { coresDoEstilo, simbolosPresentes, desenhoDoSimbolo } from './legenda.js';
+import { icones } from './icones.js';
 
 const vazio = {type: 'FeatureCollection', features: []};
 const colecao = features => ({type: 'FeatureCollection', features});
@@ -63,7 +65,9 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     const paradas = Array.from({length:13}, (_, i) => { const x = m.inicio + total*i/12; return cor(x)+' '+Math.round(i/12*100)+'%'; });
     trilha.style.setProperty('--ceu', 'linear-gradient(90deg,'+paradas.join(',')+')');
     for (const e of m.eventos) {
-      const marco = criar('button', 'marco'); marco.type = 'button';
+      // Um span e não um botão: o estilo de botão do Foundry esticava o losango.
+      const marco = criar('span', 'marco'); marco.setAttribute('role', 'button'); marco.tabIndex = 0;
+      marco.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); marco.click(); } };
       marco.style.left = ((e.minuto - m.inicio) / total * 100) + '%';
       marco.title = horaTexto(e.minuto) + ' · ' + e.titulo;
       marco.onclick = () => { controle.parar(); regua.value = e.minuto; tempo = e.minuto; desenharTempo(); };
@@ -72,6 +76,26 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   }
   quadro.append(barra);
   const popup = criar('div', 'ficha-info'); popup.hidden = true; quadro.append(popup);
+  // Legenda visual: um quadro com a arte de cada símbolo presente nesta visão.
+  const botaoLegenda = criar('button', 'botao-legenda'); botaoLegenda.type = 'button';
+  botaoLegenda.innerHTML = icones.legenda; botaoLegenda.append(criar('span', '', 'Legenda'));
+  botaoLegenda.setAttribute('aria-expanded', 'false'); botaoLegenda.hidden = true;
+  const quadroLegenda = criar('div', 'legenda-mapa'); quadroLegenda.hidden = true;
+  botaoLegenda.onclick = () => { quadroLegenda.hidden = !quadroLegenda.hidden; botaoLegenda.setAttribute('aria-expanded', String(!quadroLegenda.hidden)); };
+  quadro.append(botaoLegenda, quadroLegenda);
+  function desenharLegenda() {
+    const lista = simbolosPresentes(visao?.mapa);
+    botaoLegenda.hidden = !lista.length;
+    if (!lista.length) { quadroLegenda.hidden = true; return; }
+    const cores = coresDoEstilo(mapa.getStyle?.()?.layers ?? []);
+    quadroLegenda.replaceChildren(criar('b', 'titulo-legenda', 'Legenda'));
+    for (const [chave, nome] of lista) {
+      const item = criar('div', 'simbolo');
+      const arte = criar('span', 'arte'); arte.innerHTML = desenhoDoSimbolo(chave, cores);
+      item.append(arte, criar('span', '', nome));
+      quadroLegenda.append(item);
+    }
+  }
 
   let visao = null, tempo = 0, ocultos = new Set();
   const alvos = ['silhuetas-vila', 'clareiras-vila'];
@@ -217,10 +241,11 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
         atualizarFeicoes(mapa,'personagens',vazio);
         atualizarFeicoes(mapa,'rotas',vazio);
         legenda.replaceChildren();
+        desenharLegenda();
         return;
       }
       regua.min = m.inicio; regua.max = m.fim; tempo = manter ? Math.min(m.fim,Math.max(m.inicio,tempo)) : m.inicio; regua.value = tempo;
-      legendar(); marcar(); desenharTempo();
+      legendar(); marcar(); desenharTempo(); desenharLegenda();
       if (voar && m.pontos.length) {
         const pts = m.pontos.map(p => p.ponto);
         const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
@@ -237,6 +262,6 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       popup.hidden = false;
       return true;
     },
-    liberar() { controle.liberar(); clearTimeout(pendente); barra.remove(); popup.remove(); }
+    liberar() { controle.liberar(); clearTimeout(pendente); barra.remove(); popup.remove(); botaoLegenda.remove(); quadroLegenda.remove(); }
   };
 }
