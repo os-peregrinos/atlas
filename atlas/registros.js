@@ -1,6 +1,7 @@
 // Diário consultável: rostos, lugares, achados, escritos e demais fichas, por personagem.
 // O mestre vê tudo; cada jogador só vê o diário do seu personagem (observador, sem editar).
 import { tipos, ordemDosTipos, montarCodice, procurar, normalizar as normal } from './codice.js';
+import { feitos, cartaoDoChat } from './jogo.js';
 const chave = 'registros';
 const rotulos = Object.fromEntries(Object.entries(tipos).map(([k, t]) => [k, t.rotulo]));
 const normalizar = texto => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}' ]/gu,'').trim().toLowerCase();
@@ -103,8 +104,32 @@ const selo = (ficha, grande = false) => {
 // Ordem do códice: o que está em jogo (missões) primeiro.
 const ordemCodice = ['missao', ...ordemDosTipos.filter(c => c !== 'missao')];
 
+// Teia de ligações: a ficha no centro e as ligadas em volta; cada nó abre a ficha dele.
+function teia(f, codice, abrir) {
+  const NS = 'http://www.w3.org/2000/svg', el = (n, a = {}) => { const e = document.createElementNS(NS, n); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
+  const ids = f.ligacoes.slice(0, 14), W = 420, H = 300, cx = W / 2, cy = H / 2;
+  const svg = el('svg', {viewBox:`0 0 ${W} ${H}`, class:'teia', role:'img', 'aria-label':'Teia de ligações de '+f.nome});
+  const pos = ids.map((id, i) => { const a = -Math.PI / 2 + i / ids.length * Math.PI * 2; return [cx + Math.cos(a) * 160, cy + Math.sin(a) * 112]; });
+  pos.forEach(([x, y]) => svg.append(el('line', {x1:cx, y1:cy, x2:x, y2:y, class:'fio'})));
+  const no = (id, x, y, centro) => {
+    const o = codice.ficha(id), g = el('g', {class:'no cor-'+o.tipo.cor+(centro ? ' centro' : ''), tabindex:centro ? -1 : 0, role:centro ? 'presentation' : 'button'});
+    g.append(el('circle', {cx:x, cy:y, r:centro ? 15 : 9}));
+    const t = el('text', {x, y:y + (centro ? 30 : 22), 'text-anchor':'middle'});
+    t.textContent = o.nome.length > 22 ? o.nome.slice(0, 21) + '…' : o.nome;
+    g.append(t);
+    if (!centro) { g.onclick = () => abrir(id); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') abrir(id); }; }
+    const titulo = el('title'); titulo.textContent = o.tipo.um + ': ' + o.nome; g.append(titulo);
+    svg.append(g);
+  };
+  ids.forEach((id, i) => no(id, ...pos[i], false));
+  no(f.id, cx, cy, true);
+  return svg;
+}
+
 // Monta o diário de uma visão (a do mestre ou a de um personagem). Devolve {liberar, abrir}.
-export function montarRegistros(raiz, visao) {
+// extras (todos opcionais, dados pelo Foundry): bolsa (nomes de itens na ficha do personagem), novas (ids com novidade),
+// compartilhar(html) para o chat e quadro {ler, gravar, outros} para o quadro de investigação.
+export function montarRegistros(raiz, visao, extras = {}) {
   const painel = criar('section', 'registros codice');
   const fechar = criar('button', 'fechar', '×'); fechar.type = 'button'; fechar.title = 'Fechar o diário';
   const entregar = {liberar: () => painel.remove(), abrir: () => {}, aoFechar: null};
@@ -120,6 +145,19 @@ export function montarRegistros(raiz, visao) {
   const codice = montarCodice(visao.registros, {ateEpisodio: visao.ate_episodio});
   const pontos = new Set((visao.mapa?.pontos ?? []).map(p => p.registro_id).filter(Boolean));
   const todasNovas = codice.placar.novidades === codice.fichas.length;
+  const ehNova = f => extras.novas ? extras.novas.has(f.id) : (f.nova && !todasNovas);
+  const naBolsa = f => ['item','documento'].includes(f.categoria) && Boolean(extras.bolsa?.has(normal(f.nome)));
+  const conquistas = feitos(codice, visao.mapa);
+  const compartilhar = (cartao, botaoTexto = 'Mostrar ao grupo') => {
+    if (!extras.compartilhar) return null;
+    const b = botao('ver-mapa compartilhar', icone('fa-comment-dots'), criar('span', '', botaoTexto));
+    b.onclick = async () => { b.disabled = true; try { await extras.compartilhar(cartaoDoChat(cartao())); } finally { b.disabled = false; } };
+    return b;
+  };
+  // Quadro de investigação: pistas fixadas pelo jogador, com anotação e ligação entre elas.
+  const quadro = extras.quadro ? {pinos:[], ...(extras.quadro.ler() ?? {})} : null;
+  const salvarQuadro = () => extras.quadro?.gravar(structuredClone(quadro));
+  const fixada = (fichaId, texto) => quadro?.pinos.some(p => p.ficha === fichaId && p.texto === texto);
 
   painel.append(criar('h2', '', visao.tipo === 'mestre' ? 'Diário do Mestre' : 'Diário de ' + visao.nome));
   const pistas = codice.fichas.flatMap(f => f.pistas.map(p => ({...p, ficha:f.id})));
@@ -132,18 +170,33 @@ export function montarRegistros(raiz, visao) {
   let categoria = null, trilha = [];
   const pintar = () => {
     const presentes = ordemCodice.filter(c => codice.fichas.some(f => f.categoria === c));
-    const opcoes = [null, ...presentes, ...(pistas.length ? ['pistas'] : [])];
+    const especiais = {pistas:{rotulo:'Pistas', icone:'fa-ear-listen', qtd:pistas.length},
+      feitos:{rotulo:'Feitos', icone:'fa-medal', qtd:conquistas.length},
+      quadro:{rotulo:'Quadro', icone:'fa-thumbtack', qtd:quadro?.pinos.length ?? 0}};
+    const opcoes = [null, ...presentes, ...(pistas.length ? ['pistas'] : []), ...(conquistas.length ? ['feitos'] : []), ...(quadro ? ['quadro'] : [])];
     filtros.replaceChildren(...opcoes.map(c => {
-      const qtd = c === 'pistas' ? pistas.length : c ? codice.fichas.filter(f => f.categoria === c).length : codice.fichas.length;
-      const rotulo = c === 'pistas' ? 'Pistas' : c ? tipos[c].rotulo : 'Tudo';
+      const e = especiais[c];
+      const qtd = e ? e.qtd : c ? codice.fichas.filter(f => f.categoria === c).length : codice.fichas.length;
+      const rotulo = e ? e.rotulo : c ? tipos[c].rotulo : 'Tudo';
       // Filtros compactos: ícone e contagem; o selecionado mostra também o nome.
-      const b = botao('filtro', icone(c === 'pistas' ? 'fa-ear-listen' : c ? tipos[c].icone : 'fa-book-open'),
+      const b = botao('filtro', icone(e ? e.icone : c ? tipos[c].icone : 'fa-book-open'),
         criar('span', 'nome', rotulo), criar('b', '', String(qtd)));
       b.title = rotulo;
       b.setAttribute('aria-pressed', String(categoria === c));
       b.onclick = () => { categoria = c; pintar(); };
       return b;
     }));
+    if (categoria === 'feitos') {
+      grade.replaceChildren(...conquistas.map(x => {
+        const carta = criar('div', 'carta feito');
+        const s = criar('span', 'selo medalha'); s.append(icone(x.icone));
+        const texto = criar('span', 'texto'); texto.append(criar('b', '', x.titulo), criar('small', '', [x.texto, x.quando].filter(Boolean).join(' · ')));
+        carta.append(s, texto);
+        return carta;
+      }));
+      return;
+    }
+    if (categoria === 'quadro') { desenharQuadro(); return; }
     if (categoria === 'pistas') {
       const termo = normal(busca.value);
       const lista = pistas.filter(p => !termo || normal(p.texto + ' ' + codice.ficha(p.ficha).nome).includes(termo));
@@ -168,7 +221,8 @@ export function montarRegistros(raiz, visao) {
       grupoAtual = f.categoria;
       const texto = criar('span', 'texto');
       const nome = criar('b', '', f.nome);
-      if (f.nova && !todasNovas) nome.append(criar('em', 'descoberta', 'Descoberta'));
+      if (ehNova(f)) nome.append(criar('em', 'descoberta', extras.novas ? 'Novo' : 'Descoberta'));
+      if (naBolsa(f)) nome.append(criar('em', 'bolsa', 'Na bolsa'));
       texto.append(nome, criar('small', '', f.tipo.um + (f.primeira ? ' · ' + f.primeira.replace(/ de \d+ CV/, '') : '')));
       const carta = botao('carta cor-'+f.tipo.cor, selo(f), texto);
       carta.onclick = () => abrir(f.id, true);
@@ -209,9 +263,24 @@ export function montarRegistros(raiz, visao) {
     const fato = (rotulo, valor) => { if (valor) fatos.append(criar('dt', '', rotulo), criar('dd', '', valor)); };
     fato(f.categoria === 'local' ? 'Primeira visita' : f.categoria === 'missao' ? 'Aceita em' : 'Primeiro encontro', f.primeira);
     fato('Paradeiro', f.localizacao);
+    if (['item','documento'].includes(f.categoria)) {
+      const achado = f.historico.find(h => h.local);
+      if (achado) fato('Encontrado em', achado.local.split(',')[0] + ' · ' + achado.quando);
+      if (naBolsa(f)) fato('Está', 'Na bolsa de ' + visao.nome.split(' ')[0]);
+    }
+    if (f.categoria === 'criatura') {
+      const lugaresVistos = new Set(f.historico.map(h => h.lugar ?? h.local).filter(Boolean));
+      fato('Encontros', String(f.historico.length));
+      if (lugaresVistos.size) fato('Avistada em', lugaresVistos.size + (lugaresVistos.size === 1 ? ' lugar' : ' lugares'));
+      const lutas = f.ligacoes.filter(id => codice.ficha(id).categoria === 'combate').length;
+      if (lutas) fato('Batalhas', String(lutas));
+    }
     fato('Pedida por', f.pedido_por);
     fato('Assumida por', f.assumida_por.join(', '));
     if (fatos.children.length) ficha.append(fatos);
+    const mostrar = compartilhar(() => ({icone:f.tipo.icone, rotulo:f.tipo.um + (f.situacao ? ' · ' + f.situacao.replace(/\.$/, '') : ''), titulo:f.nome,
+      linhas:[f.resumo || f.objetivo || f.historico.at(-1)?.descricao], rodape:visao.tipo === 'mestre' ? '' : 'Do diário de ' + visao.nome}));
+    if (mostrar) ficha.append(mostrar);
     if (f.categoria === 'local' && pontos.has(f.id)) {
       const ver = botao('ver-mapa', icone('fa-map-location-dot'), criar('span', '', 'Ver no mapa'));
       ver.onclick = () => painel.dispatchEvent(new CustomEvent('atlas:focar', {bubbles:true, detail:{registro_id:f.id, nome:f.nome}}));
@@ -225,6 +294,7 @@ export function montarRegistros(raiz, visao) {
         ficha.append(linha);
       }
     }
+    if (f.ligacoes.length > 1) ficha.append(secao('Teia'), teia(f, codice, id => abrir(id)));
     if (f.ligacoes.length) {
       ficha.append(secao('Ligações'));
       for (const c of ordemDosTipos) {
@@ -258,9 +328,59 @@ export function montarRegistros(raiz, visao) {
         const origem = [p.de ? (p.tipo === 'Visto' ? 'Notado por ' : 'Dito por ') + p.de : '', p.local, p.quando].filter(Boolean).join(' · ');
         if (origem) ficha.append(criar('small', 'origem-pista', origem));
         if (p.ouvido_por.length > 1) ficha.append(criar('small', 'quem', 'Ouvido por ' + p.ouvido_por.join(', ')));
+        const acoes = criar('div', 'acoes-pista');
+        const contar = compartilhar(() => ({icone:'fa-ear-listen', rotulo:p.tipo, titulo:f.nome, linhas:[p.texto, [p.de && 'Dito por ' + p.de, p.local, p.quando].filter(Boolean).join(' · ')],
+          rodape:visao.tipo === 'mestre' ? '' : 'Do diário de ' + visao.nome}), 'Contar ao grupo');
+        if (contar) acoes.append(contar);
+        if (quadro) {
+          const pino = botao('ver-mapa', icone('fa-thumbtack'), criar('span', '', fixada(f.id, p.texto) ? 'No quadro' : 'Fixar no quadro'));
+          pino.disabled = fixada(f.id, p.texto);
+          pino.onclick = () => { quadro.pinos.push({id:crypto.randomUUID?.() ?? String(Date.now()), ficha:f.id, texto:p.texto, tipo:p.tipo, nota:'', ligada:null}); salvarQuadro(); desenhar(); };
+          acoes.append(pino);
+        }
+        if (acoes.children.length) ficha.append(acoes);
       }
     }
     ficha.scrollTop = 0;
+  }
+  function desenharQuadro() {
+    const blocos = [];
+    const meu = criar('div', 'quadro-investigacao');
+    if (!quadro.pinos.length) meu.append(criar('p', 'vazio', 'Fixe pistas aqui pelo botão "Fixar no quadro" de cada pista.'));
+    for (const pino of quadro.pinos) {
+      const f = codice.ficha(pino.ficha);
+      const cartao = criar('div', 'pino');
+      cartao.append(criar('small', 'cabeca', pino.tipo + ' · ' + (f?.nome ?? '')), criar('p', '', pino.texto));
+      const nota = criar('textarea'); nota.placeholder = 'Sua anotação…'; nota.value = pino.nota ?? ''; nota.rows = 2;
+      nota.onchange = () => { pino.nota = nota.value; salvarQuadro(); };
+      const ligar = criar('select', 'ligar');
+      ligar.append(new Option('Liga-se a…', ''), ...quadro.pinos.filter(x => x !== pino).map(x => new Option(x.texto.slice(0, 60), x.id)));
+      ligar.value = pino.ligada ?? '';
+      ligar.onchange = () => { pino.ligada = ligar.value || null; salvarQuadro(); desenharQuadro(); };
+      const ligada = quadro.pinos.find(x => x.id === pino.ligada);
+      const tirar = botao('voltar', icone('fa-xmark'), criar('span', '', 'Tirar'));
+      tirar.onclick = () => { quadro.pinos = quadro.pinos.filter(x => x !== pino); for (const x of quadro.pinos) if (x.ligada === pino.id) x.ligada = null; salvarQuadro(); desenharQuadro(); };
+      const abrirFicha = botao('voltar', icone('fa-book-open'), criar('span', '', 'Ficha'));
+      abrirFicha.onclick = () => abrir(pino.ficha, true);
+      cartao.append(nota, ligar);
+      if (ligada) cartao.append(criar('small', 'fio-pino', '↔ ' + ligada.texto.slice(0, 80)));
+      const rodape = criar('div', 'acoes-pista'); rodape.append(abrirFicha, tirar); cartao.append(rodape);
+      meu.append(cartao);
+    }
+    blocos.push(meu);
+    // O mestre vê também os quadros dos jogadores, só para leitura.
+    for (const outro of extras.quadro.outros?.() ?? []) {
+      if (!outro.pinos?.length) continue;
+      const bloco = criar('div', 'quadro-investigacao alheio');
+      bloco.append(criar('h5', 'grupo-cartas', 'Quadro de ' + outro.usuario));
+      for (const pino of outro.pinos) {
+        const c = criar('div', 'pino'); c.append(criar('small', 'cabeca', pino.tipo ?? ''), criar('p', '', pino.texto));
+        if (pino.nota) c.append(criar('small', 'nota', '“' + pino.nota + '”'));
+        bloco.append(c);
+      }
+      blocos.push(bloco);
+    }
+    grade.replaceChildren(...blocos);
   }
   function abrir(id, recomecar) {
     if (!codice.ficha(id)) return;

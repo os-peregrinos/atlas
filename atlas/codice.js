@@ -9,7 +9,7 @@ export const tipos = {
   documento: {rotulo:'Escritos',        um:'Escrito',    icone:'fa-scroll',        cor:'escrito'},
   sociedade: {rotulo:'Grupos e ordens', um:'Grupo',      icone:'fa-shield-halved', cor:'grupo'},
   missao:    {rotulo:'Missões',         um:'Missão',     icone:'fa-flag',          cor:'missao'},
-  criatura:  {rotulo:'Criaturas',       um:'Criatura',   icone:'fa-paw',           cor:'criatura'},
+  criatura:  {rotulo:'Bestiário',       um:'Criatura',   icone:'fa-paw',           cor:'criatura'},
   divindade: {rotulo:'Divindades',      um:'Divindade',  icone:'fa-sun',           cor:'divindade'},
   magia:     {rotulo:'Magias',          um:'Magia',      icone:'fa-wand-sparkles', cor:'magia'},
   combate:   {rotulo:'Batalhas',        um:'Batalha',    icone:'fa-khanda',        cor:'combate'}
@@ -101,6 +101,7 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
       id:r.id, categoria:r.categoria, nome:r.nome, tipo:tipos[r.categoria],
       resumo:r.resumo ?? '', situacao:r.situacao ?? '', localizacao:r.localizacao ?? '',
       primeira: inicio ? quando(inicio) : '',
+      ordem: inicio ? (inicio.episodio ?? 0) * 1e5 + (Number.isFinite(minutos(inicio)) ? minutos(inicio) : 0) : Infinity,
       nova: Boolean(ateEpisodio && inicio && inicio.episodio === ateEpisodio),
       historico:[...(r.historico ?? [])].sort(cronologico).map(h => ({...h, quando:quando(h), momento:momento(h.tipo), certeza:certeza(h.certeza),
         lugar:lugarDe(h.local, lugares)?.id ?? null})),

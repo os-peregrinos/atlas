@@ -41,7 +41,9 @@ function interfaceMapa(raiz) {
       </nav>
     </header>
     <div class="regua" hidden><span class="total"></span><button class="desfazer">Desfazer</button>
-      <button class="limpar">Limpar</button><button class="fixar" title="Concluir a medida. Clique no mapa para iniciar outra.">Concluir</button></div>
+      <button class="limpar">Limpar</button><button class="fixar" title="Concluir a medida. Clique no mapa para iniciar outra.">Concluir</button>
+      <select class="ritmo" title="Ritmo da marcha"><option value="lento">Lento</option><option value="normal" selected>Normal</option><option value="rapido">Rápido</option></select>
+      <span class="tempo-viagem"></span><button class="viajar" hidden disabled title="Avançar o relógio do mundo pelo tempo desta marcha (só o mestre)">Viajar este trecho</button></div>
     <div class="quadro">
       <div class="cartografia"></div>
       <div class="navegacao"><button class="voltar" title="Vista anterior">←</button><button class="avancar" title="Próxima vista">→</button></div>

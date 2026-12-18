@@ -1,4 +1,5 @@
 import { distancia, escala, percurso, unidades } from './nucleo.js';
+import { tempoDeViagem, duracao } from './jogo.js';
 
 const numero = n => n.toLocaleString('pt-BR',{maximumFractionDigits:3});
 const coordenadas = ([x,y]) => x.toFixed(5)+'°, '+y.toFixed(5)+'°';
@@ -94,7 +95,16 @@ export function ferramentas(raiz, mapa, mundo, preferencias, salvar, sinal) {
     obter('.total').textContent = linha.length<2 ? 'Clique na origem e no destino' :
       'Trecho '+medida(linha.slice(-2))+' · Total '+medida(linha);
     obter('.desfazer').disabled = !vertices.length;
+    // Tempo de marcha do percurso medido, no ritmo escolhido.
+    const tempo = obter('.tempo-viagem'), viajar = obter('.viajar');
+    const metros = vertices.length > 1 ? percurso(vertices, mundo.raio) : 0;
+    if (tempo) tempo.textContent = metros ? 'A pé: '+duracao(tempoDeViagem(metros, obter('.ritmo')?.value ?? 'normal').minutos) : '';
+    if (viajar) viajar.disabled = !metros;
   }
+  const ritmo = obter('.ritmo');
+  if (ritmo) ritmo.onchange = ()=>desenhar();
+  const viajar = obter('.viajar');
+  if (viajar) viajar.onclick = ()=>raiz.dispatchEvent(new CustomEvent('atlas:viajar',{detail:{metros:percurso(vertices,mundo.raio), ritmo:ritmo?.value ?? 'normal', pontos:vertices.map(p=>[...p])}}));
   unidade.onchange = ()=>{ preferencias.unidade = unidade.value; salvar(); graduar(); desenhar(); };
   function limpar() { vertices.length = 0; previa = null; desenhar(); }
   medir.onclick = ()=>{

@@ -4,7 +4,8 @@ import { consultar, sincronizar } from './persistencia.js';
 import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
 import { consultarRegistros, sincronizarRegistros, montarRegistros } from './registros.js';
-import { juntarVisoes } from './codice.js';
+import { juntarVisoes, normalizar } from './codice.js';
+import { fichaViva, fracao, novidades, marcarVistas, tempoDeViagem, duracao, ritmos } from './jogo.js';
 import { icones } from './icones.js';
 
 class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
@@ -51,8 +52,45 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     const seletor = document.createElement('select');
     seletor.title = 'Quem está consultando o Atlas';
     seletor.className = 'visao';
-    grupoVisao.append(emblema, seletor);
+    // Ficha viva: PV, nível, experiência e condições do personagem, lidos ao vivo da ficha de ator.
+    const viva = document.createElement('span');
+    viva.className = 'ficha-viva';
+    grupoVisao.append(emblema, viva, seletor);
     cabecalho.append(grupoVisao);
+    const mesmoNome = (a, nome) => { const x = normalizar(a.name), y = normalizar(nome); return x === y || x.split(' ')[0] === y.split(' ')[0]; };
+    const atoresDaVisao = () => {
+      if (!atual || atual.tipo === 'mestre') return [];
+      const nomes = atual.tipo === 'grupo' ? Object.values(atual.mapa?.personagens ?? {}).map(p => p.nome) : [atual.nome];
+      return nomes.map(nome => game.actors.find(a => a.type === 'character' && mesmoNome(a, nome) && (gm || a.isOwner))).filter(Boolean);
+    };
+    const pintarViva = () => {
+      viva.replaceChildren();
+      const efeitos = CONFIG.statusEffects ?? [];
+      for (const ator of atoresDaVisao()) {
+        const f = fichaViva(ator, efeitos);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ficha-pj';
+        const pv = f.pvMax ? fracao(f.pv, f.pvMax) : 0;
+        b.style.setProperty('--pv', String(pv));
+        b.style.setProperty('--xp', String(fracao(f.xp, f.xpMax, f.xpMin)));
+        b.classList.toggle('ferido', pv > 0 && pv <= .5);
+        b.classList.toggle('caido', f.pvMax > 0 && f.pv <= 0);
+        b.innerHTML = '<span class="nivel" title="Nível"></span><span class="barras"><span class="pv"><i></i><b></b></span><span class="xp"><i></i></span></span><span class="condicoes"></span>';
+        b.querySelector('.nivel').textContent = f.nivel ?? '–';
+        b.querySelector('.pv b').textContent = f.pvMax ? f.pv + (f.pvTemp ? '+' + f.pvTemp : '') + '/' + f.pvMax : '';
+        for (const c of f.condicoes.slice(0, 4)) {
+          const el = document.createElement(c.img ? 'img' : 'span');
+          if (c.img) el.src = c.img; else el.textContent = c.nome[0];
+          el.title = game.i18n?.localize(c.nome) ?? c.nome;
+          b.querySelector('.condicoes').append(el);
+        }
+        b.title = f.nome + (f.pvMax ? ' · PV ' + f.pv + '/' + f.pvMax : '') + (f.nivel ? ' · nível ' + f.nivel : '') + (f.xpMax ? ' · XP ' + f.xp + '/' + f.xpMax : '') + '\nAbrir a ficha';
+        b.onclick = () => ator.sheet?.render(true);
+        viva.append(b);
+      }
+      viva.hidden = !viva.children.length;
+    };
     let contar = () => {};
     const pintarEmblema = () => {
       emblema.replaceChildren();
@@ -70,6 +108,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       emblema.title = atual.nome;
     };
     const preencher = () => {
+      pintarViva();
       seletor.replaceChildren(...visoes.map(v=>new Option(v.tipo==='mestre' ? 'Olho do Mestre' : v.tipo==='grupo' ? v.nome+' (juntos)' : v.nome, v.diario)));
       if (atual) seletor.value = atual.diario;
       seletor.hidden = visoes.length<2;
@@ -87,8 +126,9 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     botaoRegistros.title = 'Rostos, lugares, achados, missões e pistas';
     const abrirPainel = () => {
       if (painel) return;
-      painel = montarRegistros(secao.querySelector('.quadro'), atual);
+      painel = montarRegistros(secao.querySelector('.quadro'), atual, extrasDoDiario());
       painel.aoFechar = fecharPainel;
+      marcarLidas();
       botaoRegistros.setAttribute('aria-expanded','true');
     };
     function fecharPainel() {
@@ -97,6 +137,45 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       botaoRegistros.setAttribute('aria-expanded','false');
     }
     botaoRegistros.setAttribute('aria-expanded','false');
+    // Novidades: o que mudou no diário desde a última vez que o jogador o abriu (guardado na ficha do usuário).
+    let novas = new Set();
+    const lidas = () => game.user.getFlag('atlas','vistos')?.[atual?.diario];
+    const conferirNovidades = (avisar) => {
+      if (!atual?.registros?.length) { novas = new Set(); botaoRegistros.classList.remove('novidades'); return; }
+      const antes = lidas();
+      if (!antes) { game.user.setFlag('atlas','vistos',{[atual.diario]:marcarVistas(atual.registros)}); novas = new Set(); }
+      else novas = novidades(atual.registros, antes);
+      botaoRegistros.classList.toggle('novidades', novas.size > 0);
+      if (avisar && novas.size) {
+        const por = {};
+        for (const r of atual.registros) if (novas.has(r.id)) por[r.categoria] = (por[r.categoria] ?? 0) + 1;
+        const nomes = {npc:['rosto','rostos'], local:['lugar','lugares'], item:['achado','achados'], documento:['escrito','escritos'], missao:['missão','missões'], criatura:['criatura','criaturas'], organizacao:['grupo','grupos'], combate:['batalha','batalhas']};
+        const partes = Object.entries(por).map(([c,n]) => n + ' ' + (nomes[c]?.[n === 1 ? 0 : 1] ?? 'registros'));
+        ui.notifications.info('Seu diário tem novidades: ' + partes.join(', ') + '.');
+      }
+    };
+    const marcarLidas = () => {
+      if (!atual?.registros?.length || !novas.size) return;
+      game.user.setFlag('atlas','vistos',{[atual.diario]:marcarVistas(atual.registros)});
+      botaoRegistros.classList.remove('novidades');
+      novas = new Set();
+    };
+    // Itens que estão de fato na ficha do personagem: só eles ganham o selo "Na bolsa".
+    const bolsa = () => new Set(atoresDaVisao().flatMap(a => a.items.map(i => normalizar(i.name))));
+    const extrasDoDiario = () => ({
+      bolsa:bolsa(),
+      novas,
+      compartilhar:async html => {
+        const ator = atoresDaVisao()[0];
+        await ChatMessage.create({content:html, speaker:ator ? ChatMessage.getSpeaker({actor:ator}) : ChatMessage.getSpeaker()});
+      },
+      quadro:{
+        ler:() => game.user.getFlag('atlas','quadros')?.[atual.diario] ?? null,
+        gravar:dados => game.user.setFlag('atlas','quadros',{[atual.diario]:dados}),
+        outros:() => gm ? game.users.filter(u => u.id !== game.user.id).flatMap(u => Object.entries(u.getFlag('atlas','quadros') ?? {})
+          .map(([diario, q]) => ({usuario:u.name + ' · ' + (visoes.find(v => v.diario === diario)?.nome ?? 'diário'), pinos:q?.pinos ?? []}))) : []
+      }
+    });
     botaoRegistros.onclick = () => painel ? fecharPainel() : abrirPainel();
     grupoVisao.append(botaoRegistros);
     contar();
@@ -105,7 +184,19 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       secao.dispatchEvent(new CustomEvent('atlas:visao',{detail:{voar}}));
       if (painel) { fecharPainel(); abrirPainel(); }
     };
-    seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; pintarEmblema(); contar(); aplicar(); };
+    seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; pintarEmblema(); pintarViva(); contar(); conferirNovidades(false); aplicar(); };
+    conferirNovidades(!gm);
+    // A ficha viva e a bolsa acompanham as mudanças na ficha de ator.
+    let adiadoViva;
+    const fichaAlterada = doc => {
+      const ator = doc?.documentName === 'Actor' ? doc : doc?.parent?.documentName === 'Actor' ? doc.parent : null;
+      if (!ator || !atoresDaVisao().includes(ator)) return;
+      clearTimeout(adiadoViva);
+      adiadoViva = setTimeout(pintarViva, 150);
+    };
+    const eventosFicha = ['updateActor','createActiveEffect','updateActiveEffect','deleteActiveEffect','createItem','deleteItem','updateItem'];
+    for (const evento of eventosFicha) Hooks.on(evento, fichaAlterada);
+    liberacoes.push(()=>{ clearTimeout(adiadoViva); for (const evento of eventosFicha) Hooks.off(evento, fichaAlterada); });
     const registrosAlterados = diario => {
       if (!diario.getFlag?.('atlas','registros')) return;
       clearTimeout(this.adiado);
@@ -113,6 +204,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
         visoes = ordenar(consultarRegistros());
         atual = visoes.find(v=>v.diario===atual?.diario) ?? visoes[0] ?? null;
         preencher();
+        conferirNovidades(!gm);
         aplicar(false);
       },400);
     };
@@ -144,6 +236,23 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
         } finally { arquivo.value = ''; }
       };
       cabecalho.append(importar);
+      // Viagem ao vivo: o mestre mede um trecho, escolhe o ritmo e o relógio do mundo avança o tempo da marcha.
+      const viajar = secao.querySelector('.viajar');
+      if (viajar) viajar.hidden = false;
+      const aoViajar = async e => {
+        const {metros, ritmo, pontos} = e.detail;
+        const t = tempoDeViagem(metros, ritmo);
+        if (!t.minutos) return;
+        const texto = t.milhas.toLocaleString('pt-BR',{maximumFractionDigits:1})+' mi em ritmo '+ritmos[ritmo].nome.toLowerCase()+': '+duracao(t.minutos);
+        if (!confirm('Viajar '+texto+'?\nO relógio do mundo avança '+(t.dias ? t.dias+' dia(s) e ' : '')+duracao(t.resto)+'.')) return;
+        await game.time.advance(t.noMundo*60);
+        const viagens = [...(game.settings.get('atlas','viagens') ?? []), {pontos, milhas:Number(t.milhas.toFixed(2)), minutos:t.minutos, ritmo, mundo:game.time.worldTime}];
+        await game.settings.set('atlas','viagens',viagens);
+        secao.querySelector('.fixar')?.click();
+        ui.notifications.info('O grupo viajou '+texto+'.');
+      };
+      secao.addEventListener('atlas:viajar', aoViajar);
+      liberacoes.push(()=>secao.removeEventListener('atlas:viajar', aoViajar));
       const liberarCalendario = acompanharCalendario(secao,obterMundo(atlas?.mundo).calendario);
       if (liberarCalendario) liberacoes.push(liberarCalendario);
       let ultima = inicial;
@@ -201,7 +310,9 @@ Hooks.once('init', () => {
       return true;
     }});
   }
-  game.modules.get('atlas').api = { abrir, consultar, sincronizar, consultarRegistros, sincronizarRegistros };
+  // Diário de viagem do mestre: os trechos viajados ao vivo, para conferir e levar à campanha depois.
+  game.settings.register('atlas','viagens',{scope:'world',config:false,type:Array,default:[]});
+  game.modules.get('atlas').api = { abrir, consultar, sincronizar, consultarRegistros, sincronizarRegistros, viagens:() => game.settings.get('atlas','viagens') };
   game.keybindings.register('atlas', 'abrir', {
     name: 'Abrir o Atlas',
     restricted: false,
