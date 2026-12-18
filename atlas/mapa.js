@@ -45,7 +45,7 @@ function interfaceMapa(raiz) {
         <details class="chave-mapa"><summary>Legenda</summary>
           <p>● Povoação · ◉ Local da campanha</p>
           <p>Traço contínuo para vias percorridas, tracejado para trilhas ou vias de referência e pontilhado para trechos fora da via.</p>
-          <p>O símbolo ? indica lacuna no trajeto. As distâncias do Toril GIS são aproximadas.</p>
+          <p>O símbolo ? marca um trecho de caminho incerto. As distâncias são aproximadas.</p>
         </details>
         <b>Ir para coordenadas</b>
         <form class="destino">
@@ -167,7 +167,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       selecionado = local.id;
       if (mover || !campo.matches(':focus')) campo.value = local.nome;
       const centro = local.geometria?.coordinates ?? local.coordinates;
-      aviso.textContent = local.episodio ? [local.nome,'EP '+local.episodio,local.data,local.horario,local.situacao,
+      aviso.textContent = local.episodio ? [local.nome,local.data,local.horario,local.situacao,
         local.geometria ? local.precisao : 'Posição indeterminada'].join(' · ') : '';
       if (!centro) return detalhe.remove();
       if (mover) mapa.easeTo({center:centro,zoom:Math.max(9,mapa.getZoom())});
@@ -247,6 +247,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
         sequencia = montarCampanha(raiz,mapa,{raio:mundo.raio,mestre:integracao.mestre,aoAbrir:integracao.aoAbrir});
         sequencia.definir(integracao.visao(),!preferencias.camera);
         raiz.addEventListener('atlas:visao',e=>sequencia.definir(integracao.visao(),e.detail.voar),{signal});
+        raiz.addEventListener('atlas:focar',e=>sequencia.focar(e.detail.registro_id,e.detail.nome),{signal});
       }
       raiz.addEventListener('atlas:viagens',e=>{
         try {
@@ -293,7 +294,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       const [entidade] = mapa.queryRenderedFeatures(e.point,{layers:['entidades-circle','entidades-line','entidades-fill'].filter(id=>mapa.getLayer(id))});
       if (entidade) {
         const p = entidade.properties;
-        detalhe.setLngLat(e.lngLat).setText([p.nome ?? p.tipo,p.precisao,p.fonte].join(' · ')).addTo(mapa);
+        detalhe.setLngLat(e.lngLat).setText([p.nome ?? p.tipo,p.precisao].filter(Boolean).join(' · ')).addTo(mapa);
         return;
       }
       if (historico) return historico.clicar(e);

@@ -14,13 +14,13 @@ const criar = (etiqueta, classe, texto) => {
   if (texto !== undefined) no.textContent = texto;
   return no;
 };
-const rotuloQualidade = {citada: 'distância citada na mesa', mapa_oficial: 'medida no Toril GIS', estimativa_de_mesa: 'estimativa de mesa', ilustrativa: 'ilustrativo'};
+const rotuloQualidade = {citada: 'distância conhecida', mapa_oficial: 'distância conhecida', estimativa_de_mesa: 'distância aproximada', ilustrativa: 'ilustrativo'};
 
 export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   const quadro = raiz.querySelector('.quadro');
   const barra = criar('div', 'linha-tempo');
   barra.hidden = true;
-  const controle = controleDeTempo({rotulo: 'Hora do episódio'});
+  const controle = controleDeTempo({rotulo: 'Hora do dia'});
   const {faixa: regua, saida: relogio} = controle;
   const agora = criar('p', 'agora');
   const legenda = criar('div', 'legenda');
@@ -54,8 +54,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       popup.append(criar('b', '', p.nome), criar('p', '', p.estado));
     } else {
       popup.append(criar('b', '', p.nome));
-      popup.append(criar('small', '', (rotuloQualidade[p.qualidade] ?? p.qualidade)));
-      if (p.base && mestre) popup.append(criar('p', '', p.base));
+      if (mestre && rotuloQualidade[p.qualidade]) popup.append(criar('small', '', rotuloQualidade[p.qualidade]));
       if (p.registro_id) aoAbrir?.(p.registro_id, p.nome);
     }
     popup.hidden = false;
@@ -174,6 +173,16 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
         const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
         mapa.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], {padding: 80, maxZoom: 15, duration: 600});
       }
+    },
+    focar(registro, nome) {
+      const candidatos = (visao?.mapa?.pontos ?? []).filter(x => x.registro_id === registro);
+      if (!candidatos.length) return false;
+      // Centra no conjunto dos pontos do lugar; o diário ocupa a esquerda, então o alvo vai um pouco à direita.
+      const centro = [0, 1].map(i => candidatos.reduce((s, x) => s + x.ponto[i], 0) / candidatos.length);
+      mapa.flyTo({center: centro, zoom: Math.max(mapa.getZoom(), 16), duration: 900, offset: [raiz.querySelector('.codice') ? 200 : 0, 0]});
+      popup.replaceChildren(criar('b', '', nome ?? candidatos[0].nome));
+      popup.hidden = false;
+      return true;
     },
     liberar() { controle.liberar(); clearTimeout(pendente); barra.remove(); popup.remove(); }
   };

@@ -1,0 +1,132 @@
+// Códice do diário: liga as fichas entre si e monta o que cada ficha mostra.
+// Puro (sem DOM, sem Foundry): tudo sai dos registros de uma visão, então o jogador
+// só liga o que o personagem dele presenciou.
+
+export const tipos = {
+  npc:       {rotulo:'Rostos',          um:'Rosto',      icone:'fa-user',          cor:'rosto'},
+  local:     {rotulo:'Lugares',         um:'Lugar',      icone:'fa-location-dot',  cor:'lugar'},
+  item:      {rotulo:'Achados',         um:'Achado',     icone:'fa-gem',           cor:'achado'},
+  documento: {rotulo:'Escritos',        um:'Escrito',    icone:'fa-scroll',        cor:'escrito'},
+  sociedade: {rotulo:'Grupos e ordens', um:'Grupo',      icone:'fa-shield-halved', cor:'grupo'},
+  missao:    {rotulo:'Missões',         um:'Missão',     icone:'fa-flag',          cor:'missao'},
+  criatura:  {rotulo:'Criaturas',       um:'Criatura',   icone:'fa-paw',           cor:'criatura'},
+  divindade: {rotulo:'Divindades',      um:'Divindade',  icone:'fa-sun',           cor:'divindade'},
+  magia:     {rotulo:'Magias',          um:'Magia',      icone:'fa-wand-sparkles', cor:'magia'},
+  combate:   {rotulo:'Batalhas',        um:'Batalha',    icone:'fa-khanda',        cor:'combate'}
+};
+export const ordemDosTipos = ['npc','local','item','documento','sociedade','missao','criatura','divindade','magia','combate'];
+
+const certezas = {Confirmado:'Visto', 'Provável':'Provável', Suspeito:'Suspeita', Desconhecido:'Incerto'};
+const momentos = {'Aparição':'Encontro', 'Revelação':'Revelação', 'Mudança':'Mudança'};
+const pistas = {Rumor:'Sussurro', 'Questão em Aberto':'Mistério'};
+
+export const normalizar = texto => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu,'')
+  .replace(/[^\p{L}\p{N}' ]/gu,' ').replace(/\s+/g,' ').trim().toLowerCase();
+
+const incerto = texto => !texto || /desconhecid/i.test(texto);
+export function quando(h) {
+  const data = incerto(h.data) ? 'Data incerta' : h.data;
+  const hora = incerto(h.horario) ? '' : h.horario.replace(/m$/,'');
+  return hora ? data+', '+hora : data;
+}
+const minutos = h => {
+  const m = /(\d{1,2})h(\d{2})/.exec(h.horario ?? '');
+  return m ? Number(m[1])*60+Number(m[2]) : Infinity;
+};
+const cronologico = (a, b) => (a.episodio??0)-(b.episodio??0) || minutos(a)-minutos(b);
+
+export const certeza = valor => certezas[valor] ?? valor ?? '';
+export const momento = valor => momentos[valor] ?? valor ?? '';
+export const pista = valor => pistas[valor] ?? valor ?? '';
+
+// Palavras genéricas que nunca servem de apelido para um rosto.
+const genericas = new Set(['o','a','os','as','um','uma','jovem','idosa','idoso','velho','velha','dono','dona','madame','primeiro',
+  'seis','tres','dois','duas','quatro','cinco','criancas','crianca','humano','humana','anao','ana','cacador','cornigero',
+  'meio','meio elfo','filhos','senhor','senhora','lorde','mestre','irmao','irma']);
+
+function nomesDe(registro) {
+  const nome = normalizar(registro.nome);
+  const lista = [nome];
+  if (registro.categoria === 'npc') {
+    const [primeiro] = nome.split(' ');
+    if (primeiro && primeiro.length >= 3 && !genericas.has(primeiro) && primeiro !== nome) lista.push(primeiro);
+  }
+  return lista;
+}
+const contem = (texto, nome) => (' '+texto+' ').includes(' '+nome+' ');
+
+// O lugar de uma entrada: o primeiro trecho do endereço ("Celeiro do Moinho, Vale...")
+// que cita um Lugar conhecido, ficando com o nome mais longo (o mais específico).
+function lugarDe(textoLocal, lugares) {
+  for (const trecho of String(textoLocal ?? '').split(',')) {
+    const t = normalizar(trecho);
+    const achados = lugares.filter(l => contem(t, normalizar(l.nome)));
+    if (achados.length) return achados.sort((a,b)=>b.nome.length-a.nome.length)[0];
+  }
+  return null;
+}
+
+// Monta o códice de uma visão: fichas, ligações e o que se passou em cada lugar.
+export function montarCodice(registros, {ateEpisodio} = {}) {
+  const porId = new Map(registros.map(r => [r.id, r]));
+  const lugares = registros.filter(r => r.categoria === 'local');
+  const ligacoes = new Map(registros.map(r => [r.id, new Set()]));
+  const ligar = (a, b) => { if (a !== b && porId.has(a) && porId.has(b)) { ligacoes.get(a).add(b); ligacoes.get(b).add(a); } };
+  const passagens = new Map(lugares.map(l => [l.id, []]));
+  const cenas = new Map();
+  const apelidos = registros.map(r => [r.id, nomesDe(r)]);
+
+  for (const r of registros) {
+    // Menções: o nome de outra ficha aparece no que se sabe desta.
+    const texto = normalizar([r.resumo, r.situacao, r.localizacao, ...(r.historico ?? []).map(h => h.descricao)].join(' '));
+    for (const [id, nomes] of apelidos) if (id !== r.id && nomes.some(n => contem(texto, n))) ligar(r.id, id);
+    if (r.localizacao) { const l = lugarDe(r.localizacao, lugares); if (l) ligar(r.id, l.id); }
+    for (const h of r.historico ?? []) {
+      const lugar = lugarDe(h.local, lugares);
+      if (lugar) { ligar(r.id, lugar.id); if (lugar.id !== r.id) passagens.get(lugar.id).push({...h, registro:r.id}); }
+      // Presença na mesma cena: mesmo dia, mesma hora e mesmo lugar.
+      if (!incerto(h.data) && !incerto(h.horario)) {
+        const chave = h.data+'|'+h.horario+'|'+normalizar(h.local);
+        if (!cenas.has(chave)) cenas.set(chave, new Set());
+        cenas.get(chave).add(r.id);
+      }
+    }
+  }
+  for (const ids of cenas.values()) { const lista = [...ids]; for (const a of lista) for (const b of lista) ligar(a, b); }
+
+  const primeira = r => [...(r.historico ?? [])].sort(cronologico)[0] ?? null;
+  const fichas = registros.map(r => {
+    const inicio = primeira(r);
+    return {
+      id:r.id, categoria:r.categoria, nome:r.nome, tipo:tipos[r.categoria],
+      resumo:r.resumo ?? '', situacao:r.situacao ?? '', localizacao:r.localizacao ?? '',
+      primeira: inicio ? quando(inicio) : '',
+      nova: Boolean(ateEpisodio && inicio && inicio.episodio === ateEpisodio),
+      historico:[...(r.historico ?? [])].sort(cronologico).map(h => ({...h, quando:quando(h), momento:momento(h.tipo), certeza:certeza(h.certeza),
+        lugar:lugarDe(h.local, lugares)?.id ?? null})),
+      pistas:(r.rumores ?? []).map(p => ({tipo:pista(p.tipo), texto:p.texto})),
+      ligacoes:[...ligacoes.get(r.id)].map(id => porId.get(id))
+        .sort((a,b)=>ordemDosTipos.indexOf(a.categoria)-ordemDosTipos.indexOf(b.categoria) || a.nome.localeCompare(b.nome,'pt'))
+        .map(o => o.id),
+      passagens:(passagens.get(r.id) ?? []).sort(cronologico).map(h => ({quando:quando(h), registro:h.registro, descricao:h.descricao}))
+    };
+  });
+  const porFicha = new Map(fichas.map(f => [f.id, f]));
+  const placar = {
+    rostos: fichas.filter(f => f.categoria === 'npc').length,
+    lugares: lugares.length,
+    achados: fichas.filter(f => f.categoria === 'item' || f.categoria === 'documento').length,
+    pistas: fichas.reduce((s, f) => s + f.pistas.length, 0),
+    missoes: fichas.filter(f => f.categoria === 'missao').length,
+    novidades: fichas.filter(f => f.nova).length
+  };
+  return {fichas, ficha:id => porFicha.get(id) ?? null, placar};
+}
+
+// Busca no diário: nome, resumo e o que foi visto.
+export function procurar(codice, termo, categoria = null) {
+  const t = normalizar(termo);
+  return codice.fichas.filter(f => (!categoria || f.categoria === categoria) && (!t
+    || normalizar(f.nome).includes(t)
+    || normalizar(f.resumo + ' ' + f.historico.map(h => h.descricao).join(' ')).includes(t)));
+}

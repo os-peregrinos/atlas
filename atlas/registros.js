@@ -1,10 +1,8 @@
-// Registros consultáveis: NPCs, itens, documentos e demais dossiês, por personagem.
+// Diário consultável: rostos, lugares, achados, escritos e demais fichas, por personagem.
 // O mestre vê tudo; cada jogador só vê o diário do seu personagem (observador, sem editar).
+import { tipos, ordemDosTipos, montarCodice, procurar } from './codice.js';
 const chave = 'registros';
-const rotulos = {
-  npc:'NPCs', item:'Itens', documento:'Documentos', local:'Locais', criatura:'Criaturas',
-  sociedade:'Sociedades', divindade:'Divindades', missao:'Missões', magia:'Magias', combate:'Combates'
-};
+const rotulos = Object.fromEntries(Object.entries(tipos).map(([k, t]) => [k, t.rotulo]));
 const normalizar = texto => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}' ]/gu,'').trim().toLowerCase();
 
 function validar(dados) {
@@ -76,69 +74,159 @@ const criar = (etiqueta, classe, texto) => {
   if (texto !== undefined) no.textContent = texto;
   return no;
 };
+const icone = (classe, extra = '') => { const i = criar('i', 'fa-solid '+classe+(extra ? ' '+extra : '')); i.setAttribute('aria-hidden','true'); return i; };
+const botao = (classe, ...filhos) => { const b = criar('button', classe); b.type = 'button'; b.append(...filhos); return b; };
+const selo = (tipo, grande = false) => { const s = criar('span', 'selo cor-'+tipo.cor+(grande ? ' grande' : '')); s.append(icone(tipo.icone)); return s; };
 
-// Monta o painel de uma visão (a do mestre ou a de um personagem). Devolve {liberar, abrir}.
+// Monta o diário de uma visão (a do mestre ou a de um personagem). Devolve {liberar, abrir}.
 export function montarRegistros(raiz, visao) {
-  const painel = criar('section', 'registros');
-  const fechar = criar('button', 'fechar', '×'); fechar.type = 'button'; fechar.title = 'Fechar registros';
+  const painel = criar('section', 'registros codice');
+  const fechar = criar('button', 'fechar', '×'); fechar.type = 'button'; fechar.title = 'Fechar o diário';
   const entregar = {liberar: () => painel.remove(), abrir: () => {}, aoFechar: null};
   fechar.onclick = () => entregar.aoFechar?.();
   painel.append(fechar);
   raiz.append(painel);
   if (!visao) {
     painel.append(criar('p', 'vazio', game.user.isGM
-      ? 'Nenhum registro sincronizado ainda. Peça ao assistente para sincronizar os registros.'
-      : 'Seu personagem ainda não tem registros neste Atlas.'));
+      ? 'O diário ainda está em branco. Peça ao assistente para escrever os registros.'
+      : 'Seu personagem ainda não escreveu nada neste diário.'));
     return entregar;
   }
-  painel.append(criar('h2', '', visao.tipo === 'mestre' ? 'Registros · Mestre' : 'Registros · ' + visao.nome));
-  const busca = criar('input'); busca.type = 'search'; busca.placeholder = 'Buscar registro';
+  const codice = montarCodice(visao.registros, {ateEpisodio: visao.ate_episodio});
+  const pontos = new Set((visao.mapa?.pontos ?? []).map(p => p.registro_id).filter(Boolean));
+  const todasNovas = codice.placar.novidades === codice.fichas.length;
+
+  painel.append(criar('h2', '', visao.tipo === 'mestre' ? 'Diário do Mestre' : 'Diário de ' + visao.nome));
+  const placar = criar('div', 'placar');
+  for (const [rotulo, valor, ic] of [['Rostos', codice.placar.rostos, 'fa-user'], ['Lugares', codice.placar.lugares, 'fa-location-dot'],
+    ['Achados', codice.placar.achados, 'fa-gem'], ['Missões', codice.placar.missoes, 'fa-flag'], ['Pistas', codice.placar.pistas, 'fa-ear-listen']]) {
+    if (!valor) continue;
+    const item = criar('span', ''); item.title = rotulo;
+    item.append(icone(ic), criar('b', '', String(valor)), criar('small', '', rotulo));
+    placar.append(item);
+  }
+  const busca = criar('input'); busca.type = 'search'; busca.placeholder = 'Procurar no diário';
   const filtros = criar('div', 'registros-filtros');
-  const lista = criar('ul', 'registros-lista');
-  const detalhe = criar('article', 'registros-detalhe');
-  painel.append(busca, filtros, lista, detalhe);
-  let categoria = null;
-  const todos = visao.registros;
+  const grade = criar('div', 'cartas');
+  const ficha = criar('article', 'registros-detalhe'); ficha.hidden = true;
+  painel.append(placar, busca, filtros, grade, ficha);
+
+  let categoria = null, trilha = [];
   const pintar = () => {
-    const termo = normalizar(busca.value);
-    filtros.replaceChildren(...[null, ...Object.keys(rotulos).filter(c => todos.some(r => r.categoria === c))].map(c => {
-      const botao = criar('button', '', c ? rotulos[c] + ' ' + todos.filter(r => r.categoria === c).length : 'Tudo ' + todos.length);
-      botao.type = 'button'; botao.setAttribute('aria-pressed', String(categoria === c));
-      botao.onclick = () => { categoria = c; pintar(); };
-      return botao;
+    const presentes = ordemDosTipos.filter(c => codice.fichas.some(f => f.categoria === c));
+    filtros.replaceChildren(...[null, ...presentes].map(c => {
+      const qtd = c ? codice.fichas.filter(f => f.categoria === c).length : codice.fichas.length;
+      const b = botao('filtro', icone(c ? tipos[c].icone : 'fa-book-open'), criar('span', '', (c ? tipos[c].rotulo : 'Tudo')+' '+qtd));
+      b.setAttribute('aria-pressed', String(categoria === c));
+      b.onclick = () => { categoria = c; pintar(); };
+      return b;
     }));
-    const vistos = todos.filter(r => (!categoria || r.categoria === categoria) && (!termo || normalizar(r.nome).includes(termo)));
-    lista.replaceChildren(...vistos.map(r => {
-      const item = criar('li'); const botao = criar('button', 'cat-' + r.categoria);
-      botao.type = 'button';
-      botao.append(criar('span', 'tag', rotulos[r.categoria].replace(/s$/, '')), criar('span', '', r.nome));
-      botao.onclick = () => mostrar(r);
-      item.append(botao); return item;
+    const vistas = procurar(codice, busca.value, categoria)
+      .sort((a, b) => ordemDosTipos.indexOf(a.categoria)-ordemDosTipos.indexOf(b.categoria) || a.nome.localeCompare(b.nome, 'pt'));
+    grade.replaceChildren(...vistas.map(f => {
+      const texto = criar('span', 'texto');
+      const nome = criar('b', '', f.nome);
+      if (f.nova && !todasNovas) nome.append(criar('em', 'descoberta', 'Descoberta'));
+      texto.append(nome, criar('small', '', f.tipo.um + (f.primeira ? ' · ' + f.primeira.replace(/ de \d+ CV/, '') : '')));
+      const carta = botao('carta cor-'+f.tipo.cor, selo(f.tipo), texto);
+      carta.onclick = () => abrir(f.id, true);
+      return carta;
     }));
-    if (!vistos.length) lista.append(criar('li', 'vazio', 'Nada encontrado.'));
+    if (!vistas.length) grade.append(criar('p', 'vazio', 'Nada anotado com esse nome.'));
   };
-  const mostrar = registro => {
-    detalhe.replaceChildren(criar('h3', '', registro.nome), criar('p', 'subtitulo', rotulos[registro.categoria] + ' · até o episódio ' + visao.ate_episodio));
-    if (registro.resumo) detalhe.append(criar('p', 'resumo', registro.resumo));
-    if (registro.situacao) detalhe.append(criar('p', '', 'Situação: ' + registro.situacao));
-    if (registro.localizacao) detalhe.append(criar('p', '', 'Localização: ' + registro.localizacao));
-    for (const h of registro.historico) {
-      const bloco = criar('div', 'evento');
-      bloco.append(criar('b', '', 'Ep. ' + h.episodio + ' · ' + h.data + (h.horario && h.horario !== 'Desconhecido' ? ' · ' + h.horario : '')),
-        criar('p', '', h.descricao));
-      if (h.local) bloco.append(criar('small', '', h.local));
-      detalhe.append(bloco);
-    }
-    if (registro.rumores?.length) {
-      detalhe.append(criar('h4', '', 'Rumores e questões em aberto'));
-      for (const r of registro.rumores) detalhe.append(criar('p', '', r.tipo + ': ' + r.texto));
-    }
+
+  const chip = id => {
+    const f = codice.ficha(id);
+    const b = botao('ligacao cor-'+f.tipo.cor, icone(f.tipo.icone), criar('span', '', f.nome));
+    b.onclick = () => abrir(id, false);
+    return b;
   };
+  const secao = titulo => criar('h4', '', titulo);
+
+  function desenhar() {
+    const f = codice.ficha(trilha.at(-1));
+    ficha.replaceChildren();
+    const voltar = botao('voltar', icone('fa-arrow-left'),
+      criar('span', '', trilha.length > 1 ? codice.ficha(trilha.at(-2)).nome : 'Todas as fichas'));
+    voltar.onclick = () => { trilha.pop(); trilha.length ? desenhar() : fecharFicha(); };
+    ficha.append(voltar);
+    const topo = criar('div', 'topo');
+    const nomes = criar('div', '');
+    nomes.append(criar('h3', '', f.nome), criar('p', 'subtitulo cor-'+f.tipo.cor, f.tipo.um + (f.situacao ? ' · ' + f.situacao.replace(/\.$/, '') : '')));
+    topo.append(selo(f.tipo, true), nomes);
+    ficha.append(topo);
+    if (f.resumo) ficha.append(criar('p', 'resumo', f.resumo));
+    const fatos = criar('dl', 'fatos');
+    const fato = (rotulo, valor) => { if (valor) fatos.append(criar('dt', '', rotulo), criar('dd', '', valor)); };
+    fato(f.categoria === 'local' ? 'Primeira visita' : f.categoria === 'missao' ? 'Aceita em' : 'Primeiro encontro', f.primeira);
+    fato('Paradeiro', f.localizacao);
+    if (fatos.children.length) ficha.append(fatos);
+    if (f.categoria === 'local' && pontos.has(f.id)) {
+      const ver = botao('ver-mapa', icone('fa-map-location-dot'), criar('span', '', 'Ver no mapa'));
+      ver.onclick = () => painel.dispatchEvent(new CustomEvent('atlas:focar', {bubbles:true, detail:{registro_id:f.id, nome:f.nome}}));
+      ficha.append(ver);
+    }
+    if (f.passagens.length) {
+      ficha.append(secao('O que se passou aqui'));
+      for (const p of f.passagens) {
+        const linha = criar('div', 'evento');
+        linha.append(criar('b', '', p.quando), criar('p', '', p.descricao), chip(p.registro));
+        ficha.append(linha);
+      }
+    }
+    if (f.ligacoes.length) {
+      ficha.append(secao('Ligações'));
+      for (const c of ordemDosTipos) {
+        const ids = f.ligacoes.filter(id => codice.ficha(id).categoria === c);
+        if (!ids.length) continue;
+        const grupo = criar('div', 'grupo-ligacoes');
+        grupo.append(criar('small', '', tipos[c].rotulo), ...ids.map(chip));
+        ficha.append(grupo);
+      }
+    }
+    if (f.historico.length) {
+      ficha.append(secao(f.categoria === 'local' ? 'Visitas' : 'O que se viu'));
+      for (const h of f.historico) {
+        const linha = criar('div', 'evento');
+        const cab = criar('b', '', h.quando);
+        const marcas = [h.momento, h.certeza !== 'Visto' ? h.certeza : ''].filter(Boolean).join(' · ');
+        if (marcas) cab.append(criar('small', '', ' · ' + marcas));
+        linha.append(cab, criar('p', '', h.descricao));
+        if (h.lugar && h.lugar !== f.id) linha.append(chip(h.lugar));
+        else if (h.local && !h.lugar) linha.append(criar('small', 'onde', h.local));
+        ficha.append(linha);
+      }
+    }
+    if (f.pistas.length) {
+      ficha.append(secao('Pistas e mistérios'));
+      for (const p of f.pistas) {
+        const linha = criar('p', 'pista');
+        linha.append(criar('span', 'marca '+(p.tipo === 'Sussurro' ? 'sussurro' : 'misterio'), p.tipo), document.createTextNode(' ' + p.texto));
+        ficha.append(linha);
+      }
+    }
+    ficha.scrollTop = 0;
+  }
+  function abrir(id, recomecar) {
+    if (!codice.ficha(id)) return;
+    trilha = recomecar ? [id] : [...trilha, id];
+    grade.hidden = filtros.hidden = busca.hidden = placar.hidden = true;
+    ficha.hidden = false;
+    desenhar();
+  }
+  function fecharFicha() {
+    trilha = [];
+    ficha.hidden = true;
+    grade.hidden = filtros.hidden = busca.hidden = placar.hidden = false;
+  }
   entregar.abrir = (id, nome) => {
-    const registro = todos.find(r => r.id === id);
-    if (registro) return mostrar(registro);
-    detalhe.replaceChildren(criar('h3', '', nome ?? 'Local'),
-      criar('p', 'vazio', visao.tipo === 'mestre' ? 'Este lugar ainda não tem dossiê até o episódio '+visao.ate_episodio+'.' : 'Seu personagem ainda não sabe nada específico sobre este lugar.'));
+    if (codice.ficha(id)) return abrir(id, true);
+    grade.hidden = filtros.hidden = busca.hidden = placar.hidden = true;
+    ficha.hidden = false;
+    const voltar = botao('voltar', icone('fa-arrow-left'), criar('span', '', 'Todas as fichas'));
+    voltar.onclick = fecharFicha;
+    ficha.replaceChildren(voltar, criar('h3', '', nome ?? 'Lugar'),
+      criar('p', 'vazio', visao.tipo === 'mestre' ? 'Ainda não há nada anotado sobre este lugar.' : 'Seu personagem ainda não sabe nada sobre este lugar.'));
   };
   busca.oninput = pintar;
   pintar();

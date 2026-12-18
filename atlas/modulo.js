@@ -39,7 +39,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     seletor.className = 'visao';
     cabecalho.append(seletor);
     const preencher = () => {
-      seletor.replaceChildren(...visoes.map(v=>new Option(v.tipo==='mestre' ? 'Mestre (tudo)' : v.nome, v.diario)));
+      seletor.replaceChildren(...visoes.map(v=>new Option(v.tipo==='mestre' ? 'Olho do Mestre' : v.nome, v.diario)));
       if (atual) seletor.value = atual.diario;
       seletor.hidden = visoes.length<2;
     };
@@ -48,8 +48,8 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     let painel = null;
     const botaoRegistros = document.createElement('button');
     botaoRegistros.type = 'button';
-    botaoRegistros.textContent = 'Registros';
-    botaoRegistros.title = 'NPCs, itens, documentos e dossiês';
+    botaoRegistros.textContent = 'Diário';
+    botaoRegistros.title = 'Rostos, lugares, achados, missões e pistas';
     const abrirPainel = () => {
       if (painel) return;
       painel = montarRegistros(secao.querySelector('.quadro'), atual);
@@ -135,7 +135,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
         game.socket?.off('connect',atualizar);
       });
     } else {
-      estado.textContent = atual ? 'Registros de '+atual.nome : 'Sem registros para o seu personagem';
+      estado.textContent = atual ? 'Diário de '+atual.nome : 'Seu personagem ainda não tem diário';
     }
     this.liberar = () => { for (const liberar of liberacoes.reverse()) liberar?.(); };
   }

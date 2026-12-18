@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { montarCodice, procurar, quando } from '../atlas/codice.js';
+
+// Dados fictícios: nenhum nome da campanha.
+const h = (horario, local, descricao, extra = {}) => ({episodio:1, data:'3 de Mês de 1 CV', horario, local, tipo:'Aparição', certeza:'Confirmado', descricao, ...extra});
+const registros = [
+  {id:'l1', categoria:'local', nome:'Moinho Azul', resumo:'Um moinho.', historico:[h('08h00m','Moinho Azul, Vale Verde','O grupo chega ao moinho.')]},
+  {id:'l2', categoria:'local', nome:'Vale Verde', historico:[h('07h00m','Vale Verde','O vale.')]},
+  {id:'n1', categoria:'npc', nome:'Orla Ventania', resumo:'Moleira do lugar.', historico:[h('08h00m','Moinho Azul, Vale Verde','Orla recebe o grupo.')],
+    rumores:[{tipo:'Rumor', texto:'Dizem que ela guarda trigo encantado.'}, {tipo:'Questão em Aberto', texto:'Quem quebrou a pá?'}]},
+  {id:'n2', categoria:'npc', nome:'Tomé', historico:[h('09h30m','Celeiro do Moinho Azul','Tomé conta que Orla sumiu à noite.')]},
+  {id:'i1', categoria:'item', nome:'Pá Quebrada', historico:[h('Desconhecido','lugar nenhum','Uma pá partida.', {data:'Data Desconhecida, Desconhecido'})]}
+];
+
+test('liga fichas por cena, por menção e por lugar', () => {
+  const c = montarCodice(registros, {ateEpisodio:1});
+  const ligadas = id => c.ficha(id).ligacoes;
+  assert.ok(ligadas('n1').includes('l1'), 'a moleira está no moinho');
+  assert.ok(ligadas('n2').includes('n1'), 'Tomé cita Orla pelo primeiro nome');
+  assert.ok(ligadas('n2').includes('l1'), 'o celeiro do moinho conta como o moinho');
+  assert.ok(!ligadas('n1').includes('l2'), 'fica com o lugar mais específico do endereço');
+  assert.deepEqual(ligadas('i1'), []);
+});
+
+test('a ficha do lugar mostra o que se passou nele, em ordem', () => {
+  const c = montarCodice(registros, {ateEpisodio:1});
+  assert.deepEqual(c.ficha('l1').passagens.map(p => p.registro), ['n1', 'n2']);
+  assert.equal(c.ficha('l1').passagens[1].quando, '3 de Mês de 1 CV, 09h30');
+});
+
+test('fala a língua do mundo: datas incertas, pistas e placar', () => {
+  const c = montarCodice(registros, {ateEpisodio:1});
+  assert.equal(quando({data:'Data Desconhecida, Desconhecido', horario:'Desconhecido'}), 'Data incerta');
+  assert.deepEqual(c.ficha('n1').pistas.map(p => p.tipo), ['Sussurro', 'Mistério']);
+  assert.equal(c.ficha('n1').historico[0].certeza, 'Visto');
+  assert.equal(c.ficha('n1').tipo.rotulo, 'Rostos');
+  assert.deepEqual(c.placar, {rostos:2, lugares:2, achados:1, pistas:2, missoes:0, novidades:5});
+  assert.deepEqual(procurar(c, 'trigo').map(f => f.id), []);
+  assert.deepEqual(procurar(c, 'moleira').map(f => f.id), ['n1']);
+  assert.deepEqual(procurar(c, '', 'local').map(f => f.id), ['l1', 'l2']);
+});
+
+test('nada do que o diário e o mapa escrevem na tela é de bastidor', () => {
+  const pasta = join(dirname(fileURLToPath(import.meta.url)), '..', 'atlas');
+  const proibidas = /dossi|cronolog|transcri|minutagem|youtube|v[ií]deo|epis[oó]dio|estimativa de mesa|toril gis|\bjson\b|\bEp\. |'EP '/i;
+  for (const nome of ['registros.js', 'codice.js', 'campanha-mapa.js', 'modulo.js', 'mapa.js']) {
+    const texto = readFileSync(join(pasta, nome), 'utf8');
+    const literais = [...texto.matchAll(/'([^'\n]*)'|`([^`]*)`|>([^<{}\n]+)</g)].map(m => m[1] ?? m[2] ?? m[3]);
+    const achados = literais.filter(l => proibidas.test(l) && !/^[\w.:/-]+$/.test(l) && !/\.json|application\/json/.test(l));
+    assert.deepEqual(achados, [], nome);
+  }
+});
