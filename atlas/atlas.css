@@ -176,6 +176,8 @@
 .peregrinos-atlas .codice .marca { font-size:11px; padding:1px 6px; border-radius:4px; }
 .peregrinos-atlas .codice .marca.sussurro { background:#80d6c833; color:#80d6c8; }
 .peregrinos-atlas .codice .marca.misterio { background:#c9a3e833; color:#c9a3e8; }
+.peregrinos-atlas .codice .marca.visto { background:#e5c48733; color:#e5c487; }
+.peregrinos-atlas .codice .origem-pista { display:block; margin:-4px 0 8px 2px; opacity:.75; font-style:italic; }
 .peregrinos-atlas.jogador .codice { width:auto; }
 /* Faixa do calendário (calendario.js): data em destaque e selos com ícones */
 .peregrinos-atlas .calendario { gap:6px; padding:5px 10px; background:#17323a; border-bottom:1px solid #3e5c60; }

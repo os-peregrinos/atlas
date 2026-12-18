@@ -100,3 +100,27 @@ test('o mapa gravado não leva a justificativa de bastidor',async()=>{
     assert.ok(m.trechos.every(t=>!('fonte' in t) || t.fonte===undefined));
   }
 });
+
+test('o almanaque entrega a cada personagem só as pistas que ouviu e o estado das missões, sem a fonte', async () => {
+  const raiz = await montar();
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Missões/m1.json'), JSON.stringify(dossie('m1', 'Achar o Pão', [historico(1, 8, 'A busca começa'), historico(2, 8, 'Futuro')])));
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1,
+    pistas:[
+      {id:'a', ficha:'Velha Vendedora', tipo:'Rumor', texto:'O pão some à noite.', de:'Velha Vendedora', local:'Feira', data:'1 de Mês de 1 CV', horario:'08h00m', ouvintes:['Ana Alfa'], fonte:{transcricao:'0:01:00'}},
+      {id:'b', ficha:'Rei Secreto', tipo:'Questão em Aberto', texto:'Quem é o rei?', de:null, local:'Salão', data:null, horario:null, ouvintes:['Beto Beta'], fonte:{transcricao:'0:02:00'}}],
+    missoes:[{ficha:'Achar o Pão', situacao:'Aberta', texto:'Achar o pão sumido.', pedido_por:'Velha Vendedora', assumida_por:['Ana Alfa'], conhecida_por:['Ana Alfa','Beto Beta'], fonte:{evento:'x'}}]}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const ana = r.personagens.find(p=>p.id==='pj_a'), beto = r.personagens.find(p=>p.id==='pj_b');
+  const pistas = p => p.registros.flatMap(x => (x.rumores ?? []).map(y => y.texto));
+  assert.deepEqual(pistas(ana), ['O pão some à noite.']);
+  assert.deepEqual(pistas(beto), ['Quem é o rei?']);
+  assert.equal(ana.registros.find(x=>x.nome==='Velha Vendedora').rumores[0].quando, '1 de Mês de 1 CV, 08h00m');
+  const missao = beto.registros.find(x=>x.nome==='Achar o Pão');
+  assert.equal(missao.situacao, 'Aberta');
+  assert.equal(missao.pedido_por, 'Velha Vendedora');
+  assert.deepEqual(missao.assumida_por, ['Ana']);
+  assert.equal(r.mestre.find(x=>x.nome==='Rei Secreto').rumores.length, 1);
+  assert.ok(!/transcri|0:01:00|fonte/.test(JSON.stringify(r)));
+});

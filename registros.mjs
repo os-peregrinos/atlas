@@ -95,6 +95,21 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
   };
 }
 
+// Almanaque de cada capítulo (campanha/cartografia/almanaque/capNN.json): pistas com quem disse, onde, quando e
+// quem ouviu, e o estado das missões no fim do capítulo. O campo "fonte" é de bastidor e nunca segue para a mesa.
+async function lerAlmanaque(raiz, ate) {
+  const almanaque = {pistas:[], missoes:new Map()};
+  for (let cap = 1; cap <= ate; cap++) {
+    let arquivo;
+    try { arquivo = JSON.parse(await readFile(join(raiz, 'campanha/cartografia/almanaque/cap'+String(cap).padStart(2, '0')+'.json'), 'utf8')); }
+    catch (erro) { if (erro.code === 'ENOENT') continue; throw erro; }
+    almanaque.pistas.push(...(arquivo.pistas ?? []));
+    for (const m of arquivo.missoes ?? []) almanaque.missoes.set(norm(m.ficha), m);
+  }
+  return almanaque;
+}
+const primeiroNome = nome => String(nome).split(' ')[0];
+
 const bastidor = /epis[oó]dio|dossi[eê]|cronologia|transcri|minutagem|v[ií]deo|youtube|\bjson\b|estimativa de mesa|toril gis/i;
 export const doMundo = texto => String(texto ?? '').split(/(?<=[.!?])\s+/).filter(f => f && !bastidor.test(f)).join(' ').trim();
 
@@ -146,6 +161,41 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
         });
         if (visiveis.length) destino.registros.push({id:d.id, categoria, nome:d.titulo, historico:visiveis.map(resumo)});
       }
+    }
+  }
+  // Pistas e missões do almanaque: o mestre recebe todas; cada personagem, só o que ouviu ou assumiu.
+  const almanaque = await lerAlmanaque(raiz, ateEpisodio);
+  const porTitulo = new Map(mestre.map(r => [norm(r.nome), r]));
+  const idDoPj = new Map(jogadores.map(p => [norm(p.titulo), p.id]));
+  const comoPista = x => ({tipo:x.tipo, texto:doMundo(x.texto), de:x.de ?? null, local:x.local ?? null,
+    quando:[x.data, x.horario].filter(Boolean).join(', ') || null, ouvido_por:(x.ouvintes ?? []).map(primeiroNome)});
+  const daMissao = m => ({situacao:m.situacao, objetivo:doMundo(m.texto), pedido_por:m.pedido_por ?? null,
+    assumida_por:(m.assumida_por ?? []).map(primeiroNome)});
+  const fichaDo = (destino, base) => {
+    let r = destino.registros.find(x => x.id === base.id);
+    if (!r) { r = {id:base.id, categoria:base.categoria, nome:base.nome, historico:[]}; destino.registros.push(r); }
+    return r;
+  };
+  for (const x of almanaque.pistas) {
+    const base = porTitulo.get(norm(x.ficha));
+    if (!base) throw Error('Pista do almanaque sem ficha: ' + x.ficha);
+    const pista = comoPista(x);
+    if (!pista.texto) continue;
+    base.rumores = [...(base.rumores ?? []), pista];
+    for (const nome of x.ouvintes ?? []) {
+      const destino = porPersonagem.get(idDoPj.get(norm(nome)));
+      if (!destino) throw Error('Ouvinte do almanaque sem personagem: ' + nome);
+      const r = fichaDo(destino, base);
+      r.rumores = [...(r.rumores ?? []), pista];
+    }
+  }
+  for (const [titulo, m] of almanaque.missoes) {
+    const base = porTitulo.get(titulo);
+    if (!base) throw Error('Missão do almanaque sem ficha: ' + m.ficha);
+    Object.assign(base, daMissao(m));
+    for (const nome of m.conhecida_por ?? []) {
+      const destino = porPersonagem.get(idDoPj.get(norm(nome)));
+      if (destino) Object.assign(fichaDo(destino, base), daMissao(m));
     }
   }
   const ordem = (a, b) => a.categoria.localeCompare(b.categoria) || a.nome.localeCompare(b.nome, 'pt');

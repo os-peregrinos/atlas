@@ -139,8 +139,9 @@ export function montarRegistros(raiz, visao) {
       grade.replaceChildren(...lista.map(p => {
         const f = codice.ficha(p.ficha);
         const texto = criar('span', 'texto');
-        texto.append(criar('b', '', p.texto), criar('small', '', p.tipo + ' · ' + f.nome));
-        const s = criar('span', 'selo cor-'+(p.tipo === 'Sussurro' ? 'magia' : 'rosto')); s.append(icone(p.tipo === 'Sussurro' ? 'fa-ear-listen' : 'fa-circle-question'));
+        texto.append(criar('b', '', p.texto), criar('small', '', [p.tipo, p.de ? 'por ' + p.de : '', f.nome].filter(Boolean).join(' · ')));
+        const s = criar('span', 'selo cor-'+(p.tipo === 'Sussurro' ? 'magia' : p.tipo === 'Visto' ? 'lugar' : 'rosto'));
+        s.append(icone(p.tipo === 'Sussurro' ? 'fa-ear-listen' : p.tipo === 'Visto' ? 'fa-eye' : 'fa-circle-question'));
         const carta = botao('carta pista-carta', s, texto);
         carta.onclick = () => abrir(p.ficha, true);
         return carta;
@@ -192,10 +193,13 @@ export function montarRegistros(raiz, visao) {
       ficha.append(abrirAtor);
     }
     if (f.resumo) ficha.append(criar('p', 'resumo', f.resumo));
+    else if (f.objetivo) ficha.append(criar('p', 'resumo', f.objetivo));
     const fatos = criar('dl', 'fatos');
     const fato = (rotulo, valor) => { if (valor) fatos.append(criar('dt', '', rotulo), criar('dd', '', valor)); };
     fato(f.categoria === 'local' ? 'Primeira visita' : f.categoria === 'missao' ? 'Aceita em' : 'Primeiro encontro', f.primeira);
     fato('Paradeiro', f.localizacao);
+    fato('Pedida por', f.pedido_por);
+    fato('Assumida por', f.assumida_por.join(', '));
     if (fatos.children.length) ficha.append(fatos);
     if (f.categoria === 'local' && pontos.has(f.id)) {
       const ver = botao('ver-mapa', icone('fa-map-location-dot'), criar('span', '', 'Ver no mapa'));
@@ -238,8 +242,11 @@ export function montarRegistros(raiz, visao) {
       ficha.append(secao('Pistas e mistérios'));
       for (const p of f.pistas) {
         const linha = criar('p', 'pista');
-        linha.append(criar('span', 'marca '+(p.tipo === 'Sussurro' ? 'sussurro' : 'misterio'), p.tipo), document.createTextNode(' ' + p.texto));
+        linha.append(criar('span', 'marca '+(p.tipo === 'Sussurro' ? 'sussurro' : p.tipo === 'Mistério' ? 'misterio' : 'visto'), p.tipo), document.createTextNode(' ' + p.texto));
         ficha.append(linha);
+        const origem = [p.de ? (p.tipo === 'Visto' ? 'Notado por ' : 'Dito por ') + p.de : '', p.local, p.quando].filter(Boolean).join(' · ');
+        if (origem) ficha.append(criar('small', 'origem-pista', origem));
+        if (p.ouvido_por.length > 1) ficha.append(criar('small', 'quem', 'Ouvido por ' + p.ouvido_por.join(', ')));
       }
     }
     ficha.scrollTop = 0;

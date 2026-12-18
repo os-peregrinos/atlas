@@ -104,7 +104,9 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
       nova: Boolean(ateEpisodio && inicio && inicio.episodio === ateEpisodio),
       historico:[...(r.historico ?? [])].sort(cronologico).map(h => ({...h, quando:quando(h), momento:momento(h.tipo), certeza:certeza(h.certeza),
         lugar:lugarDe(h.local, lugares)?.id ?? null})),
-      pistas:(r.rumores ?? []).map(p => ({tipo:pista(p.tipo), texto:p.texto})),
+      pistas:(r.rumores ?? []).map(p => ({tipo:pista(p.tipo), texto:p.texto, de:p.de ?? null, local:p.local ?? null,
+        quando:p.quando ?? null, ouvido_por:p.ouvido_por ?? []})),
+      objetivo:r.objetivo ?? '', pedido_por:r.pedido_por ?? null, assumida_por:r.assumida_por ?? [],
       ligacoes:[...ligacoes.get(r.id)].map(id => porId.get(id))
         .sort((a,b)=>ordemDosTipos.indexOf(a.categoria)-ordemDosTipos.indexOf(b.categoria) || a.nome.localeCompare(b.nome,'pt'))
         .map(o => o.id),
@@ -136,7 +138,8 @@ export function juntarVisoes(visoes) {
   const nomeCurto = v => v.nome.split(' ')[0];
   const registros = new Map();
   for (const v of visoes) for (const r of v.registros) {
-    const atual = registros.get(r.id) ?? {...r, historico:[]};
+    const atual = registros.get(r.id) ?? {...r, historico:[], rumores:[]};
+    for (const p of r.rumores ?? []) if (!atual.rumores.some(x => x.texto === p.texto)) atual.rumores.push(p);
     for (const h of r.historico ?? []) {
       const igual = atual.historico.find(x => x.data === h.data && x.horario === h.horario && x.descricao === h.descricao);
       if (igual) { if (!igual.quem.includes(nomeCurto(v))) igual.quem.push(nomeCurto(v)); }
