@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import worker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import './atlas.css';
 import { montarRegistros } from './registros.js';
+import { montarMissoes } from './missoes.js';
 import { montarMapa } from './mapa.js';
 
 export function montarWeb(raiz, atlas, integracao) {
@@ -13,7 +14,25 @@ export function montarWeb(raiz, atlas, integracao) {
 
 // A página privada entrega uma visão pronta. O painel é o mesmo usado na mesa.
 export function montarDiarioWeb(raiz, atlas, visao) {
-  let painel;
+  let painel, painelMissoes;
+  const missoes = document.createElement('button');
+  missoes.type = 'button';
+  missoes.textContent = 'Missões e Pistas';
+  missoes.setAttribute('aria-expanded','false');
+  function fecharMissoes() {
+    painelMissoes?.liberar();
+    painelMissoes = null;
+    missoes.setAttribute('aria-expanded','false');
+  }
+  function abrirMissoes(id) {
+    if (!painelMissoes) {
+      fechar();
+      painelMissoes = montarMissoes(raiz.querySelector('.quadro'),visao,{abrirDiario:alvo=>{ abrir(); painel.abrir(alvo); }});
+      painelMissoes.aoFechar = fecharMissoes;
+      missoes.setAttribute('aria-expanded','true');
+    }
+    if (id) painelMissoes.abrir(id);
+  }
   const diario = document.createElement('button');
   diario.type = 'button';
   diario.textContent = 'Diário';
@@ -25,7 +44,8 @@ export function montarDiarioWeb(raiz, atlas, visao) {
   }
   function abrir() {
     if (painel) return;
-    painel = montarRegistros(raiz.querySelector('.quadro'),visao);
+    fecharMissoes();
+    painel = montarRegistros(raiz.querySelector('.quadro'),visao,{abrirMissao:abrirMissoes});
     painel.aoFechar = fechar;
     diario.setAttribute('aria-expanded','true');
   }
@@ -34,12 +54,14 @@ export function montarDiarioWeb(raiz, atlas, visao) {
     aoAbrir:(id,nome)=>{ abrir(); painel.abrir(id,nome); }
   });
   diario.onclick = () => painel ? fechar() : abrir();
-  raiz.querySelector('header').append(diario);
+  missoes.onclick = () => painelMissoes ? fecharMissoes() : abrirMissoes();
+  raiz.querySelector('header').append(diario, missoes);
   function atualizar(evento) {
     visao = evento.detail;
     raiz.dispatchEvent(new CustomEvent('atlas:visao',{detail:{voar:false}}));
     if (painel) { fechar(); abrir(); }
+    if (painelMissoes) { fecharMissoes(); abrirMissoes(); }
   }
   raiz.addEventListener('atlas:diario', atualizar);
-  return () => { raiz.removeEventListener('atlas:diario', atualizar); fechar(); liberar(); };
+  return () => { raiz.removeEventListener('atlas:diario', atualizar); fechar(); fecharMissoes(); liberar(); };
 }

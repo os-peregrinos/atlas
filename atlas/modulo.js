@@ -4,6 +4,7 @@ import { consultar, sincronizar } from './persistencia.js';
 import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
 import { consultarRegistros, sincronizarRegistros, montarRegistros, cartaoJornada } from './registros.js';
+import { montarMissoes } from './missoes.js';
 import { juntarVisoes, normalizar } from './codice.js';
 import { fichaViva, fracao, novidades, marcarVistas, tempoDeViagem, duracao, ritmos } from './jogo.js';
 import { icones } from './icones.js';
@@ -122,13 +123,45 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     botaoRegistros.type = 'button';
     botaoRegistros.className = 'diario-botao';
     botaoRegistros.innerHTML = icones.diario+'<span>Diário</span><b class="contagem"></b>';
-    contar = () => { const b = botaoRegistros.querySelector('.contagem'); b.textContent = atual?.registros?.length ? String(atual.registros.length) : ''; b.hidden = !b.textContent; };
-    botaoRegistros.title = 'Rostos, lugares, achados, missões e pistas';
+    botaoRegistros.title = 'Rostos, lugares, achados, escritos e batalhas';
+    // Missões e Pistas: painel irmão do Diário. Só um dos dois fica aberto por vez.
+    let painelMissoes = null;
+    const botaoMissoes = document.createElement('button');
+    botaoMissoes.type = 'button';
+    botaoMissoes.className = 'diario-botao missoes-botao';
+    botaoMissoes.innerHTML = icones.missoes+'<span>Missões e Pistas</span><b class="contagem"></b>';
+    botaoMissoes.title = 'O que está em jogo, as pistas, os escritos e o quadro de investigação';
+    botaoMissoes.setAttribute('aria-expanded','false');
+    const ehMissao = r => r.categoria === 'missao', ehDoDiario = r => !ehMissao(r);
+    const paineis = [[botaoRegistros, ehDoDiario], [botaoMissoes, ehMissao]];
+    contar = () => {
+      for (const [alvo, quais] of paineis) {
+        const b = alvo.querySelector('.contagem'), n = (atual?.registros ?? []).filter(quais).length;
+        b.textContent = n ? String(n) : '';
+        b.hidden = !n;
+      }
+    };
+    const abrirMissoes = id => {
+      if (!painelMissoes) {
+        fecharPainel();
+        painelMissoes = montarMissoes(secao.querySelector('.quadro'), atual, {...extrasDoDiario(), abrirDiario:alvo => { abrirPainel(); painel.abrir(alvo); }});
+        painelMissoes.aoFechar = fecharMissoes;
+        marcarLidas(ehMissao);
+        botaoMissoes.setAttribute('aria-expanded','true');
+      }
+      if (id) painelMissoes.abrir(id);
+    };
+    function fecharMissoes() {
+      painelMissoes?.liberar();
+      painelMissoes = null;
+      botaoMissoes.setAttribute('aria-expanded','false');
+    }
     const abrirPainel = () => {
       if (painel) return;
-      painel = montarRegistros(secao.querySelector('.quadro'), atual, extrasDoDiario());
+      fecharMissoes();
+      painel = montarRegistros(secao.querySelector('.quadro'), atual, {...extrasDoDiario(), abrirMissao:abrirMissoes});
       painel.aoFechar = fecharPainel;
-      marcarLidas();
+      marcarLidas(ehDoDiario);
       botaoRegistros.setAttribute('aria-expanded','true');
     };
     function fecharPainel() {
@@ -140,12 +173,15 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     // Novidades: o que mudou no diário desde a última vez que o jogador o abriu (guardado na ficha do usuário).
     let novas = new Set();
     const lidas = () => game.user.getFlag('atlas','vistos')?.[atual?.diario];
+    const pulsar = () => {
+      for (const [alvo, quais] of paineis) alvo.classList.toggle('novidades', (atual?.registros ?? []).some(r => quais(r) && novas.has(r.id)));
+    };
     const conferirNovidades = (avisar) => {
-      if (!atual?.registros?.length) { novas = new Set(); botaoRegistros.classList.remove('novidades'); return; }
+      if (!atual?.registros?.length) { novas = new Set(); pulsar(); return; }
       const antes = lidas();
       if (!antes) { game.user.setFlag('atlas','vistos',{[atual.diario]:marcarVistas(atual.registros)}); novas = new Set(); }
       else novas = novidades(atual.registros, antes);
-      botaoRegistros.classList.toggle('novidades', novas.size > 0);
+      pulsar();
       if (avisar && novas.size) {
         const por = {};
         for (const r of atual.registros) if (novas.has(r.id)) por[r.categoria] = (por[r.categoria] ?? 0) + 1;
@@ -154,11 +190,14 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
         ui.notifications.info('Seu diário tem novidades: ' + partes.join(', ') + '.');
       }
     };
-    const marcarLidas = () => {
-      if (!atual?.registros?.length || !novas.size) return;
-      game.user.setFlag('atlas','vistos',{[atual.diario]:marcarVistas(atual.registros)});
-      botaoRegistros.classList.remove('novidades');
-      novas = new Set();
+    // Cada painel dá por lidas só as fichas que ele mostra.
+    const marcarLidas = quais => {
+      const agora = (atual?.registros ?? []).filter(r => novas.has(r.id) && quais(r));
+      if (!agora.length) return;
+      game.user.setFlag('atlas','vistos',{[atual.diario]:{...lidas(), ...marcarVistas(agora)}});
+      const ids = new Set(agora.map(r => r.id));
+      novas = new Set([...novas].filter(id => !ids.has(id)));
+      pulsar();
     };
     // Itens que estão de fato na ficha do personagem: só eles ganham o selo "Na bolsa".
     const bolsa = () => new Set(atoresDaVisao().flatMap(a => a.items.map(i => normalizar(i.name))));
@@ -194,12 +233,14 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       }
     });
     botaoRegistros.onclick = () => painel ? fecharPainel() : abrirPainel();
-    grupoVisao.append(botaoRegistros);
+    botaoMissoes.onclick = () => painelMissoes ? fecharMissoes() : abrirMissoes();
+    grupoVisao.append(botaoRegistros, botaoMissoes);
     contar();
-    liberacoes.push(fecharPainel);
+    liberacoes.push(fecharPainel, fecharMissoes);
     const aplicar = (voar=true) => {
       secao.dispatchEvent(new CustomEvent('atlas:visao',{detail:{voar}}));
       if (painel) { fecharPainel(); abrirPainel(); }
+      if (painelMissoes) { fecharMissoes(); abrirMissoes(); }
     };
     // "Na última jornada": abre sozinho uma vez por capítulo novo, para cada diário (guardado na ficha do usuário).
     const conferirJornada = () => {

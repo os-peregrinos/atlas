@@ -101,14 +101,16 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
       id:r.id, categoria:r.categoria, nome:r.nome, tipo:tipos[r.categoria],
       resumo:r.resumo ?? '', situacao:r.situacao ?? '', localizacao:r.localizacao ?? '',
       conhecido_como:r.conhecido_como ?? null, revelado:r.revelado ?? null,
-      combate:r.combate ?? [], perfil:r.perfil ?? null, batalhas:[], ecos:r.ecos ?? [],
+      combate:r.combate ?? [], perfil:r.perfil ?? null, batalhas:[], tiradas:[], ecos:r.ecos ?? [],
       primeira: inicio ? quando(inicio) : '',
       ordem: inicio ? (inicio.episodio ?? 0) * 1e5 + (Number.isFinite(minutos(inicio)) ? minutos(inicio) : 0) : Infinity,
       nova: Boolean(ateEpisodio && inicio && inicio.episodio === ateEpisodio),
       historico:[...(r.historico ?? [])].sort(cronologico).map(h => ({...h, quando:quando(h), momento:momento(h.tipo), certeza:certeza(h.certeza),
         lugar:lugarDe(h.local, lugares)?.id ?? null})),
       pistas:(r.rumores ?? []).map(p => ({tipo:pista(p.tipo), capitulo:p.capitulo ?? null, texto:p.texto, de:p.de ?? null, local:p.local ?? null,
-        quando:p.quando ?? null, ouvido_por:p.ouvido_por ?? []})),
+        quando:p.quando ?? null, ouvido_por:p.ouvido_por ?? [], item:p.item ?? null, trecho:p.trecho ?? null, missoes:p.missoes ?? []})),
+      // As palavras de um documento: só chegam a quem o leu.
+      escrito:r.escrito ?? null,
       objetivo:r.objetivo ?? '', pedido_por:r.pedido_por ?? null, assumida_por:r.assumida_por ?? [],
       ligacoes:[...ligacoes.get(r.id)].map(id => porId.get(id))
         .sort((a,b)=>ordemDosTipos.indexOf(a.categoria)-ordemDosTipos.indexOf(b.categoria) || a.nome.localeCompare(b.nome,'pt'))
@@ -117,6 +119,8 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
     };
   });
   const porFicha = new Map(fichas.map(f => [f.id, f]));
+  // Cada item sabe que pistas saíram dele.
+  for (const f of fichas) for (const p of f.pistas) if (p.item) porFicha.get(p.item)?.tiradas.push({...p, ficha:f.id});
   const placar = {
     rostos: fichas.filter(f => f.categoria === 'npc').length,
     lugares: lugares.length,
@@ -160,6 +164,7 @@ export function juntarVisoes(visoes) {
   for (const v of visoes) for (const r of v.registros) {
     const atual = registros.get(r.id) ?? {...r, historico:[], rumores:[], ecos:[]};
     for (const e of r.ecos ?? []) if (!atual.ecos.some(x => x.titulo === e.titulo)) atual.ecos.push(e);
+    if (r.escrito && !atual.escrito) atual.escrito = r.escrito;
     for (const p of r.rumores ?? []) if (!atual.rumores.some(x => x.texto === p.texto)) atual.rumores.push(p);
     for (const h of r.historico ?? []) {
       const igual = atual.historico.find(x => x.data === h.data && x.horario === h.horario && x.descricao === h.descricao);

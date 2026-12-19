@@ -8,6 +8,7 @@ export const icones = {
   lentes: traco('<path d="M12 4 3 9l9 5 9-5-9-5z"/><path d="M3 14l9 5 9-5"/>'),
   tela: traco('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
   diario: traco('<path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M5 17a3 3 0 0 1 3-3h10"/><path d="M9 8h5"/>'),
+  missoes: traco('<path d="M6 21V4"/><path d="M6 5c4-2.5 7 2.5 12 0v8c-5 2.5-8-2.5-12 0"/>'),
   olho: traco('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   importar: traco('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/>'),
   procurar: traco('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.3-4.3"/>'),

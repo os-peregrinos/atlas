@@ -112,7 +112,7 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
 // "sabe" é o retrato de cada ficha no capítulo (vale o do capítulo mais recente até o gravado); "jornada" é o
 // fim do último capítulo gravado: estado do grupo, pontas soltas e o gancho para a próxima.
 async function lerAlmanaque(raiz, ate) {
-  const almanaque = {pistas:[], missoes:new Map(), sabe:new Map(), nomes:new Map(), revelados:new Map(), jornada:null,
+  const almanaque = {pistas:[], escritos:[], missoes:new Map(), sabe:new Map(), nomes:new Map(), revelados:new Map(), jornada:null,
     cenas:[], citacoes:[], perspectivas:new Map(), particulares:new Set()};
   for (let cap = 1; cap <= ate; cap++) {
     let arquivo;
@@ -122,6 +122,7 @@ async function lerAlmanaque(raiz, ate) {
     for (const [titulo, regra] of Object.entries(arquivo.perspectivas ?? {}))
       almanaque.perspectivas.set(cap+'|'+norm(titulo), regra);
     almanaque.pistas.push(...(arquivo.pistas ?? []));
+    almanaque.escritos.push(...(arquivo.escritos ?? []).map(e => ({...e, capitulo:cap})));
     for (const m of arquivo.missoes ?? []) almanaque.missoes.set(norm(m.ficha), m);
     for (const [titulo, texto] of Object.entries(arquivo.sabe ?? {})) almanaque.sabe.set(norm(titulo), texto);
     // nome que o grupo conhece neste capítulo; quando muda, fica registrado o capítulo e o nome anterior
@@ -143,6 +144,7 @@ async function lerAlmanaque(raiz, ate) {
   }
   return almanaque;
 }
+const corrido = texto => String(texto ?? '').replace(/\s+/g, ' ').trim();
 const primeiroNome = nome => String(nome).split(' ')[0];
 
 // Nome com que o grupo conhece a ficha no capítulo gravado: o último título do catálogo que a citou.
@@ -282,20 +284,59 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
     assumida_por:(m.assumida_por ?? []).map(primeiroNome)});
   const fichaDo = (destino, base) => {
     let r = destino.registros.find(x => x.id === base.id);
-    if (!r) { r = {id:base.id, categoria:base.categoria, nome:base.nome, historico:[]}; destino.registros.push(r); }
+    if (!r) { r = {id:base.id, categoria:base.categoria, nome:base.conhecido_como ?? base.nome, historico:[]}; destino.registros.push(r); }
     return r;
   };
+  // Escritos: as palavras de um documento, copiadas no capítulo em que o grupo o teve em mãos. O mestre recebe todos;
+  // cada personagem, só os que leu. Um documento que ainda não apareceu até aquele capítulo é recusado.
+  const copiados = new Map();
+  for (const x of almanaque.escritos) {
+    const base = porTitulo.get(norm(x.ficha));
+    if (!base?.historico.some(h => h.episodio <= x.capitulo)) throw Error('Escrito antes de o documento aparecer: ' + x.ficha);
+    if (base.categoria !== 'documento' || !(String(x.texto ?? '').trim() || x.imagem || x.aparencia)) throw Error('Escrito inválido no almanaque: ' + x.ficha);
+    const escrito = {capitulo:x.capitulo, texto:String(x.texto ?? '').trim(), aparencia:doMundo(x.aparencia) || null, idioma:x.idioma ?? null,
+      imagem:x.imagem ?? null, lido_por:(x.leitores ?? []).map(primeiroNome)};
+    copiados.set(base.id, [...(copiados.get(base.id) ?? []), escrito]);
+    base.escrito = escrito;
+    for (const nome of x.leitores ?? []) {
+      const destino = porPersonagem.get(idDoPj.get(norm(nome)));
+      if (!destino) throw Error('Leitor do almanaque sem personagem: ' + nome);
+      fichaDo(destino, base).escrito = escrito;
+    }
+  }
   for (const x of almanaque.pistas) {
     const base = porTitulo.get(norm(x.ficha));
     if (!base) throw Error('Pista do almanaque sem ficha: ' + x.ficha);
     const pista = comoPista(x);
     if (!pista.texto) continue;
+    // Pista tirada de um item: guarda o item (documento, mapa, arma, qualquer objeto) e, quando ele tem texto, o trecho
+    // exato. Uma pista também pode servir a mais de uma missão.
+    let item = null;
+    if (x.trecho && !x.item) throw Error('Trecho sem o item de origem: ' + x.id);
+    if (x.item) {
+      item = porTitulo.get(norm(x.item));
+      if (!['item', 'documento'].includes(item?.categoria) || !item.historico.some(h => h.episodio <= pista.capitulo))
+        throw Error('Pista de um item que ainda não apareceu: ' + x.item);
+      const copia = (copiados.get(item.id) ?? []).filter(e => e.capitulo <= pista.capitulo).at(-1), texto = copia?.texto;
+      // Documento que ninguém conseguiu ler entra em escritos só com a aparência; aí a pista dispensa o trecho.
+      if (!x.trecho && (texto || item.categoria === 'documento' && !copia)) throw Error('Pista de um escrito sem o trecho: ' + x.item);
+      if (x.trecho && !corrido(texto).includes(corrido(x.trecho))) throw Error('Trecho que não está no escrito conhecido até o capítulo: ' + x.item);
+      pista.item = item.id;
+      if (x.trecho) pista.trecho = String(x.trecho).trim();
+    }
+    if (x.missoes?.length) pista.missoes = x.missoes.map(titulo => {
+      const missao = porTitulo.get(norm(titulo));
+      if (missao?.categoria !== 'missao') throw Error('Pista do almanaque sem missão: ' + titulo);
+      return missao.id;
+    });
     base.rumores = [...(base.rumores ?? []), pista];
     for (const nome of x.ouvintes ?? []) {
       const destino = porPersonagem.get(idDoPj.get(norm(nome)));
       if (!destino) throw Error('Ouvinte do almanaque sem personagem: ' + nome);
       const r = fichaDo(destino, base);
       r.rumores = [...(r.rumores ?? []), pista];
+      // Quem sabe da pista sabe de onde ela saiu; as palavras do item continuam só com quem leu.
+      if (item) fichaDo(destino, item);
     }
   }
   for (const [titulo, m] of almanaque.missoes) {
@@ -307,6 +348,14 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       if (destino) Object.assign(fichaDo(destino, base), daMissao(m),
         almanaque.particulares.has(ateEpisodio) ? {objetivo:''} : {});
     }
+  }
+  // Cada personagem só segue as ligações de uma pista até as fichas que ele mesmo tem.
+  for (const destino of porPersonagem.values()) {
+    const tem = new Set(destino.registros.map(r => r.id)), leu = new Set(destino.registros.filter(r => r.escrito).map(r => r.id));
+    for (const r of destino.registros) if (r.rumores) r.rumores = r.rumores.map(({trecho, missoes, ...p}) => {
+      const conhecidas = (missoes ?? []).filter(id => tem.has(id));
+      return {...p, ...(trecho && leu.has(p.item) ? {trecho} : {}), ...(conhecidas.length ? {missoes:conhecidas} : {})};
+    });
   }
   // Ecos do passado: cada citação vai às fichas que ela cita (envolvidos e lugar); o personagem só a recebe
   // se estava na cena em que foi contada.

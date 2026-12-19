@@ -47,7 +47,7 @@ test('fala a língua do mundo: datas incertas, pistas e placar', () => {
 test('nada do que o diário e o mapa escrevem na tela é de bastidor', () => {
   const pasta = join(dirname(fileURLToPath(import.meta.url)), '..', 'atlas');
   const proibidas = /dossi|cronolog|transcri|minutagem|youtube|v[ií]deo|epis[oó]dio|estimativa de mesa|toril gis|\bjson\b|\bEp\. |'EP '/i;
-  for (const nome of ['registros.js', 'codice.js', 'campanha-mapa.js', 'modulo.js', 'mapa.js']) {
+  for (const nome of ['registros.js', 'missoes.js', 'investigacao.js', 'codice.js', 'campanha-mapa.js', 'modulo.js', 'mapa.js']) {
     const texto = readFileSync(join(pasta, nome), 'utf8');
     const literais = [...texto.matchAll(/'([^'\n]*)'|`([^`]*)`|>([^<{}\n]+)</g)].map(m => m[1] ?? m[2] ?? m[3]);
     const achados = literais.filter(l => proibidas.test(l) && !/^[\w.:/-]+$/.test(l) && !/\.json|application\/json/.test(l));

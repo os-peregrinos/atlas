@@ -3,9 +3,9 @@
 // também da ficha viva e dos itens que de fato estão nela.
 import { normalizar } from './codice.js';
 import { PES_POR_MILHA } from './nucleo.js';
+import { encerrada } from './investigacao.js';
 import { criar, icone, botao, romano } from './dom.js';
 
-const encerrada = situacao => /cumprid|conclu|fracass|abandon|encerr/i.test(situacao ?? '');
 const contem = (texto, palavra) => (' ' + normalizar(texto) + ' ').includes(' ' + palavra + ' ');
 
 // ator: {nome, img, viva, itens:[{nome, img, quantidade}]} ou null (quem consulta não vê a ficha).

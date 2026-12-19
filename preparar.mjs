@@ -26,7 +26,7 @@ mkdirSync('pacotes', {recursive:true});
 const nome = process.argv.includes('--previa') ? 'atlas-previa.zip' : 'pacotes/atlas-'+version+'.zip';
 if (!process.argv.includes('--previa') && existsSync(nome)) throw Error('Pacote já existente. Incremente a versão após homologar ou use --previa.');
 const fontes = ['atlas.css','atlas.js','modulo.js','nucleo.js','mapa.js','camera.js','camadas.js',
-  'persistencia.js','registros.js','codice.js','dom.js','heroi.js','icones.js','legenda.js','jogo.js','campanha-mapa.js','tempo.js','trajetos.js','harptos.js','arte.js','texturas.js','padroes.js','calendario.js','ferramentas.js',
+  'persistencia.js','registros.js','codice.js','investigacao.js','missoes.js','dom.js','heroi.js','icones.js','legenda.js','jogo.js','campanha-mapa.js','tempo.js','trajetos.js','harptos.js','arte.js','texturas.js','padroes.js','calendario.js','ferramentas.js',
   'mundos.js','croqui.js','dessarin.js','estilo.js','geografia.js','coordenadas.js','viagens.js','contrato.js'];
 const recursos = ['fontes','indice.json','superficie.geojson','licenca-maplibre.txt','mapa.css','maplibre-gl.js','maplibre-gl-worker.js'];
 const previa = process.argv.includes('--previa');
