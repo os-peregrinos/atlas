@@ -1,102 +1,113 @@
-// Legenda visual no estilo dos mapas de fazenda e vila: um quadro com a arte de cada símbolo e o nome ao lado.
-// As cores saem das camadas do próprio estilo (estilo.js), então a legenda acompanha o mapa.
-// Puro: devolve texto SVG; quem monta o painel é campanha-mapa.js.
+import { feicoesDaCampanha } from './arte.js';
+import { suavizarAberta } from './texturas.js';
+import { planoLocal } from './nucleo.js';
+// Legenda visual no estilo dos mapas de fazenda e vila: um quadro para cada coisa que o mapa sabe desenhar.
+// Cada quadro é um pedacinho de mapa de verdade: a amostra passa pela mesma arte (arte.js) e pelas mesmas camadas
+// (estilo.js), então legenda e mapa nunca se desencontram. Puro: devolve texto SVG; quem monta o painel é campanha-mapa.js.
 
-const padrao = {
-  terra:'#e6ddbc', tinta:'#2b2a1f', via:'#faefd4', tintaVia:'#7d6142', cerca:'#685746', telhado:'#87583e', cumeeira:'#633c2c',
-  sombra:'#3d3022', pasto:'#cec39f', grama:'#6f6c44', lavoura:'#cdb381', sulco:'#86663f', sulcoEscuro:'#6e5a2e', colina:'#b1ad79',
-  topo:'#e6dfb8', relevo:'#8a7a52', talude:'#4a3b25', agua:'#92b5ae', margemAgua:'#627f75', copa:'#5e7047', mata:'#526240',
-  luzCopa:'#9eae72', lugar:'#784c32', rastro:'#e5c487'
-};
-const deCamada = {
-  terra:['terra','fill-color'], via:['margens-viarias-vila','fill-color'], tintaVia:['tinta-vias-vila','line-color'],
-  cerca:['cercas-vila','line-color'], telhado:['silhuetas-vila','fill-color'], cumeeira:['cumeeiras-vila','line-color'],
-  sombra:['sombra-edificios-vila','fill-color'], pasto:['clareiras-vila','fill-color'], grama:['grama-vila','line-color'],
-  lavoura:['lavouras-vila','fill-color'], sulco:['sulcos-vila','line-color'], colina:['colinas-vila','fill-color'],
-  topo:['topo-colinas-vila','fill-color'], relevo:['relevo-vila','line-color'], talude:['taludes-vila','line-color'],
-  agua:['lagoas-vila','fill-color'], margemAgua:['lagoas-vila','fill-outline-color'], copa:['copas-vila','fill-color'],
-  mata:['mata-vila','fill-color'], luzCopa:['luz-copas-vila','fill-color'], tinta:['tinta-copas-vila','line-color']
-};
-// A cor de uma expressão do estilo: a própria cor, ou a última cor citada (o valor padrão de um "match").
-const corDe = valor => typeof valor === 'string' ? valor : Array.isArray(valor) ? [...valor].reverse().map(corDe).find(Boolean) : null;
+const LADO = 64, RAIO = 6371000, PIXELS_POR_PE_NO_14 = .0859;
+const {paraMapa, paraPlano} = planoLocal([0, 0], RAIO);
 
-export function coresDoEstilo(camadas = []) {
-  const cores = {...padrao};
-  for (const [chave, [id, prop]] of Object.entries(deCamada)) {
-    const cor = corDe(camadas.find(c => c.id === id)?.paint?.[prop]);
-    if (cor && /^#|^rgb/.test(cor)) cores[chave] = cor;
-  }
-  return cores;
-}
+// Amostras em pés, num quadro de `pes` de lado com a origem no canto de cima à esquerda.
+const gota = (k, cx = .5, cy = .5) => [[-.46, -.06], [-.38, -.3], [-.16, -.41], [.1, -.38], [.31, -.43], [.45, -.2], [.4, .05], [.46, .27], [.24, .41], [-.02, .35], [-.27, .43], [-.43, .22]].map(([x, y]) => [(cx + x) * k, (cy + y) * k]);
+const curva = pontos => { let v = pontos; for (let n = 0; n < 3; n++) v = v.flatMap((a, i) => { const b = v[(i + 1) % v.length]; return [[a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]]; }); return v; };
+const caixa = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+const campo = (tipo, pes) => ({pes, areas: [{tipo, poligono: curva(gota(pes * 1.04))}]});
+const faixaViva = [[-.1, .78], [.12, .74], [.32, .6], [.5, .44], [.7, .32], [.9, .26], [1.1, .24]];
+const ladeira = [[.05, .3], [.2, .16], [.42, .2], [.55, .38], [.72, .52], [.95, .5]];
+const via = (tipo, pes, pontos = faixaViva) => ({pes, linhas: [{tipo, caminho: suavizarAberta(pontos, 3).map(([x, y]) => [x * pes, y * pes])}]});
+const casa = (parede, cobertura, pes = 62) => ({pes, areas: [{tipo: 'edificacao', parede, cobertura, poligono: caixa(pes * .12, pes * .23, pes * .74, pes * .52)}]});
+const divisa = tipo => ({pes: 56, linhas: [{tipo, caminho: [[-4, 42], [17, 42], [17, 15], [60, 15]]}]});
 
 export const simbolos = [
-  ['estrada', 'Estrada'], ['caminho', 'Trilha'], ['patio', 'Pátio e chão batido'], ['edificacao', 'Construção'],
-  ['cerca', 'Cerca'], ['pasto', 'Pasto'], ['lavoura', 'Lavoura'], ['colina', 'Colina'], ['talude', 'Barranco'],
-  ['agua', 'Água'], ['arvore', 'Árvore'], ['bosque', 'Bosque'], ['lugar', 'Lugar conhecido'], ['rastro', 'Rastro dos personagens']
+  {grupo: 'Caminhos', itens: [['estrada', 'Estrada larga', via('estrada', 62)], ['caminho', 'Estrada fina', via('caminho', 62)], ['trilha', 'Trilha', via('trilha', 62)]]},
+  {grupo: 'Pastos', itens: [['pasto-baixo', 'Pasto de grama baixa', campo('pasto-baixo', 105)], ['pasto-alto', 'Pasto de grama alta', campo('pasto-alto', 78)]]},
+  {grupo: 'Chão', itens: [['patio', 'Pátio', campo('patio', 70)], ['chao-batido', 'Chão batido', campo('chao-batido', 78)]]},
+  {grupo: 'Lavouras', itens: [['lavoura-vazia', 'Lavoura vazia', {pes: 74, areas: [{tipo: 'lavoura-vazia', poligono: caixa(6, 9, 62, 56)}]}], ['lavoura', 'Lavoura com plantação', {pes: 74, areas: [{tipo: 'lavoura', poligono: caixa(6, 9, 62, 56)}]}]]},
+  {grupo: 'Águas', itens: [['rio', 'Rio', via('rio', 92)], ['lago', 'Lago', campo('lago', 96)],
+    ['mar', 'Mar', {pes: 120, areas: [{tipo: 'mar', poligono: curva([[-60, 45], [10, 40], [34, 54], [66, 46], [92, 62], [180, 52], [200, 200], [-80, 200]])}]}]]},
+  {grupo: 'Alagados e charnecas', itens: [['brejo', 'Brejo', campo('brejo', 100)], ['pantano', 'Pântano', campo('pantano', 100)], ['charneca', 'Charneca', campo('charneca', 96)]]},
+  {grupo: 'Terrenos', itens: [['rocha', 'Rocha', campo('rocha', 90)], ['areia', 'Areia', campo('areia', 84)], ['terra-seca', 'Terra seca', campo('terra-seca', 72)]]},
+  {grupo: 'Colinas', itens: [['colina', 'Colina com grama', {pes: 210, areas: [{tipo: 'colina', poligono: gota(196, .535, .535)}]}], ['colina-rochosa', 'Colina rochosa', {pes: 210, areas: [{tipo: 'colina-rochosa', poligono: gota(196, .535, .535)}]}]]},
+  {grupo: 'Barrancos', itens: [['barranco-rocha', 'Barranco rochoso', via('barranco-rocha', 88, ladeira)], ['barranco-terra', 'Barranco de terra', via('barranco-terra', 88, ladeira)], ['barranco-grama', 'Barranco com grama', via('barranco-grama', 88, ladeira)]]},
+  {grupo: 'Matas', itens: [['floresta', 'Floresta', {pes: 150, areas: [{tipo: 'floresta', poligono: curva(gota(178, .42, .42))}]}], ['bosque', 'Bosque', {pes: 150, areas: [{tipo: 'bosque', poligono: curva(gota(160, .47, .47))}]}], ['arvore', 'Árvore', {pes: 62, arvores: [{ponto: [31, 32], raio_pes: 17}]}]]},
+  {grupo: 'Divisas', itens: [['cerca', 'Cerca de madeira', divisa('cerca')], ['muro', 'Muro de pedra', divisa('muro')]]},
+  {grupo: 'Construções', itens: [['parede-madeira', 'De madeira', casa('madeira', 'madeira')], ['parede-pedra', 'De pedra', casa('pedra', 'pedra')], ['parede-mista', 'De pedra e madeira', casa('mista', 'telha')]]},
+  {grupo: 'Telhados', itens: [['telhado-palha', 'De palha', casa('madeira', 'palha', 48)], ['telhado-telha', 'De telha', casa('pedra', 'telha', 48)], ['telhado-pedra', 'De pedra', casa('pedra', 'pedra', 48)], ['telhado-madeira', 'De tábuas', casa('madeira', 'madeira', 48)]]},
+  {grupo: 'Sinais', itens: [['lugar', 'Lugar conhecido', null], ['povoado', 'Povoado', null], ['rastro', 'Rastro dos personagens', null]]}
 ];
+const amostras = new Map(simbolos.flatMap(g => g.itens.map(([chave, , amostra]) => [chave, amostra])));
 
-// Só entra na legenda o que existe no mapa desta visão.
-export function simbolosPresentes(mapa) {
-  if (!mapa) return [];
-  const areas = new Set((mapa.areas ?? []).map(a => a.tipo === 'clareira' ? 'pasto' : a.tipo === 'lagoa' ? 'agua' : a.tipo));
-  const linhas = new Set((mapa.linhas ?? []).map(l => ['trilha', 'caminho'].includes(l.tipo) ? 'caminho' : l.tipo === 'rio' ? 'agua' : l.tipo));
-  const arvores = (mapa.arvores ?? []).length;
-  const tem = chave => ({
-    estrada:linhas.has('estrada'), caminho:linhas.has('caminho'), patio:areas.has('patio'), edificacao:areas.has('edificacao'),
-    cerca:linhas.has('cerca'), pasto:areas.has('pasto'), lavoura:areas.has('lavoura'), colina:areas.has('colina'),
-    talude:linhas.has('talude'), agua:areas.has('agua') || linhas.has('agua'), arvore:arvores > 0, bosque:arvores >= 20,
-    lugar:(mapa.pontos ?? []).length > 0, rastro:(mapa.trechos ?? []).length > 0
-  })[chave];
-  return simbolos.filter(([chave]) => tem(chave));
-}
-
-const f = n => Math.round(n * 10) / 10;
-// Copa recortada em lóbulos, como as árvores do mapa.
-function copa(cx, cy, r, lobulos = 7, giro = 0) {
-  let d = '';
-  for (let i = 0; i <= lobulos; i++) {
-    const a = giro + i / lobulos * Math.PI * 2, b = giro + (i - .5) / lobulos * Math.PI * 2;
-    const p = [cx + Math.cos(a) * r, cy + Math.sin(a) * r], c = [cx + Math.cos(b) * r * 1.32, cy + Math.sin(b) * r * 1.32];
-    d += i ? ` Q${f(c[0])} ${f(c[1])} ${f(p[0])} ${f(p[1])}` : `M${f(p[0])} ${f(p[1])}`;
+// ---- leitura das expressões do estilo: só o que as camadas do cenário usam ----
+const mistura = (a, b, t) => Array.isArray(a) ? a.map((x, i) => mistura(x, b[i], t)) : typeof a === 'number' ? a + (b - a) * t : t < 1 ? a : b;
+export function avaliar(e, p, z) {
+  if (!Array.isArray(e) || typeof e[0] !== 'string') return e;
+  const [op, ...r] = e, v = x => avaliar(x, p, z);
+  switch (op) {
+    case 'literal': return r[0];
+    case 'get': return p[r[0]] ?? null;
+    case 'has': return p[r[0]] !== undefined;
+    case 'zoom': return z;
+    case '!': return !v(r[0]);
+    case '==': return v(r[0]) === v(r[1]);
+    case '!=': return v(r[0]) !== v(r[1]);
+    case 'in': return v(r[1]).includes(v(r[0]));
+    case 'all': return r.every(v);
+    case 'any': return r.some(v);
+    case '*': return r.reduce((t, x) => t * v(x), 1);
+    case 'coalesce': return r.map(v).find(x => x !== null && x !== undefined) ?? null;
+    case 'case': for (let i = 0; i + 1 < r.length; i += 2) if (v(r[i])) return v(r[i + 1]); return v(r.at(-1));
+    case 'match': { const x = v(r[0]); for (let i = 1; i + 1 < r.length; i += 2) if (Array.isArray(r[i]) ? r[i].includes(x) : r[i] === x) return v(r[i + 1]); return v(r.at(-1)); }
+    case 'interpolate': {
+      const base = r[0][0] === 'exponential' ? r[0][1] : 1, x = v(r[1]), q = r.slice(2);
+      if (x <= q[0]) return v(q[1]);
+      for (let i = 2; i < q.length; i += 2) if (x <= q[i]) { const d = q[i] - q[i - 2], t = base === 1 ? (x - q[i - 2]) / d : (base ** (x - q[i - 2]) - 1) / (base ** d - 1); return mistura(v(q[i - 1]), v(q[i + 1]), t); }
+      return v(q.at(-1));
+    }
+    default: return e;
   }
-  return d + 'Z';
 }
-const arvoreSvg = (c, x, y, r) =>
-  `<path d="${copa(x + r * .3, y + r * .35, r)}" fill="${c.sombra}" opacity=".35"/>` +
-  `<path d="${copa(x, y, r)}" fill="${c.copa}" stroke="${c.tinta}" stroke-width=".9"/>` +
-  `<path d="${copa(x - r * .28, y - r * .28, r * .38, 5)}" fill="${c.luzCopa}" opacity=".8"/>`;
-const tufo = (c, x, y) => `<path d="M${x - 2} ${y}l1-3M${x} ${y}v-3.5M${x + 2} ${y}l-1-3" stroke="${c.grama}" stroke-width=".8" fill="none" stroke-linecap="round"/>`;
-const mancha = 'M9 12C14 6 30 6 36 11S40 30 34 35 12 39 8 33 4 18 9 12Z';
 
-const desenhos = {
-  estrada:c => `<path d="M-4 34C10 30 18 14 48 10" stroke="${c.tintaVia}" stroke-width="13" fill="none"/><path d="M-4 34C10 30 18 14 48 10" stroke="${c.via}" stroke-width="10" fill="none"/>`,
-  caminho:c => `<path d="M-4 30C12 30 24 16 48 16" stroke="${c.tintaVia}" stroke-width="6.5" fill="none"/><path d="M-4 30C12 30 24 16 48 16" stroke="${c.via}" stroke-width="4" fill="none"/>`,
-  patio:c => `<path d="${mancha}" fill="${c.via}" stroke="${c.tintaVia}" stroke-width="1.2"/>`,
-  edificacao:c => `<rect x="12" y="14" width="22" height="15" fill="${c.sombra}" opacity=".45" transform="translate(3 3)"/>` +
-    `<rect x="12" y="14" width="22" height="15" fill="${c.telhado}" stroke="${c.tinta}" stroke-width="1.1"/>` +
-    `<path d="M12 21.5h22" stroke="${c.cumeeira}" stroke-width="1.2"/><path d="M12 21.5h22v7.5H12z" fill="${c.sombra}" opacity=".18"/>`,
-  cerca:c => `<path d="M3 30C14 26 26 18 41 14" stroke="${c.cerca}" stroke-width="1.6" fill="none"/>` +
-    [[6, 29], [13, 26.6], [20, 23.4], [27, 19.8], [34, 16.4], [40, 14.3]].map(([x, y]) => `<path d="M${x} ${y - 2.6}v5.2" stroke="${c.cerca}" stroke-width="1.6"/>`).join(''),
-  pasto:c => `<path d="${mancha}" fill="${c.pasto}" opacity=".75"/>` + [[14, 18], [26, 15], [20, 27], [31, 26], [12, 31]].map(([x, y]) => tufo(c, x, y)).join(''),
-  lavoura:c => `<path d="M6 9h32v26H6z" fill="${c.lavoura}" stroke="${c.sulcoEscuro}" stroke-width=".8"/><path d="M6 22h32" stroke="${c.sulcoEscuro}" stroke-width="1"/>` +
-    [11, 15, 19].map(y => `<path d="M8 ${y}h28" stroke="${c.sulco}" stroke-width=".8"/>`).join('') +
-    [10, 14, 18, 22, 26, 30, 34].map(x => `<path d="M${x} 24v9" stroke="${c.sulcoEscuro}" stroke-width=".7"/>`).join(''),
-  colina:c => `<ellipse cx="22" cy="25" rx="17" ry="11" fill="${c.colina}" opacity=".55"/>` +
-    `<ellipse cx="20" cy="23" rx="9" ry="5.5" fill="${c.topo}" opacity=".8"/>` +
-    [[17, 11, 1], [12.5, 8, .8], [8, 5, .7]].map(([rx, ry, o]) => `<ellipse cx="21" cy="24" rx="${rx}" ry="${ry}" fill="none" stroke="${c.relevo}" stroke-width=".8" stroke-dasharray="2.4 1.6" opacity="${o}"/>`).join('') +
-    [0, 1, 2, 3, 4, 5, 6].map(i => { const a = .1 + i * .32, x = 22 + Math.cos(a) * 17, y = 25 + Math.sin(a) * 11; return `<path d="M${f(x)} ${f(y)}l${f(Math.cos(a) * 3.2)} ${f(Math.sin(a) * 3.2)}" stroke="${c.talude}" stroke-width=".8"/>`; }).join(''),
-  talude:c => `<path d="M4 18C14 15 28 15 40 19" stroke="${c.talude}" stroke-width="1.6" fill="none"/>` +
-    [6, 10, 14, 18, 22, 26, 30, 34, 38].map((x, i) => { const y = 17.4 + Math.abs(x - 22) * .06; return `<path d="M${x} ${f(y)}v${i % 2 ? 4 : 8}" stroke="${c.talude}" stroke-width=".9"/>`; }).join(''),
-  agua:c => `<path d="${mancha}" fill="${c.agua}" stroke="${c.margemAgua}" stroke-width="1.2"/>` +
-    [[14, 19], [21, 26], [12, 29]].map(([x, y]) => `<path d="M${x} ${y}q2-2 4 0t4 0" stroke="#ffffff" stroke-width=".9" fill="none" opacity=".7"/>`).join(''),
-  arvore:c => arvoreSvg(c, 22, 21, 10),
-  bosque:c => `<path d="${copa(22, 22, 17, 11)}" fill="${c.mata}" stroke="${c.tinta}" stroke-width=".9"/>` +
-    [[14, 16, 6.5], [27, 14, 7], [20, 27, 7], [31, 26, 6]].map(([x, y, r]) => `<path d="${copa(x, y, r)}" fill="${c.copa}"/><path d="${copa(x - r * .3, y - r * .3, r * .35, 5)}" fill="${c.luzCopa}" opacity=".7"/>`).join(''),
-  lugar:c => `<circle cx="22" cy="22" r="5" fill="${c.lugar}" stroke="#fff6e1" stroke-width="1.5"/>`,
-  rastro:c => `<path d="M4 34C12 30 16 20 24 20S34 12 40 8" stroke="${c.rastro}" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="40" cy="8" r="3.6" fill="${c.rastro}" stroke="${c.tinta}" stroke-width="1"/>`
+const n1 = n => Math.round(n * 10) / 10;
+function desenhar(amostra, camadas) {
+  const {pes} = amostra, k = LADO / pes, z = 14 + Math.log2(k / PIXELS_POR_PE_NO_14);
+  const anel = pts => [...pts, pts[0]].map(paraMapa);
+  const {features} = feicoesDaCampanha({
+    areas: (amostra.areas ?? []).map(a => ({...a, poligono: anel(a.poligono)})), linhas: (amostra.linhas ?? []).map(l => ({...l, caminho: l.caminho.map(paraMapa)})),
+    arvores: (amostra.arvores ?? []).map(a => ({...a, ponto: paraMapa(a.ponto)}))}, RAIO);
+  const traco = (pts, fechado) => pts.map(paraPlano).map(([x, y], i) => (i ? 'L' : 'M') + n1(x * k) + ' ' + n1(y * k)).join('') + (fechado ? 'Z' : '');
+  // Os tufos soltos do chão em volta não fazem parte da amostra.
+  const formas = features.filter(f => f.properties.tipo !== 'grama').map(({geometry: {type, coordinates: c}, properties}) => {
+    const poligonos = type === 'Polygon' ? [c] : type === 'MultiPolygon' ? c : null;
+    const d = poligonos ? poligonos.flatMap(p => p.map(a => traco(a, true))).join('') : (type === 'LineString' ? [c] : c).map(l => traco(l)).join('');
+    return {d, properties, area: !!poligonos};
+  });
+  let svg = '';
+  for (const c of camadas) {
+    if (c.source !== 'vila' || (c.minzoom ?? 0) > z || (c.maxzoom ?? 30) < z || !['fill', 'line'].includes(c.type)) continue;
+    for (const {d, properties: p, area} of formas) {
+      if (!d || (c.filter && !avaliar(c.filter, p, z)) || (c.type === 'fill' && !area)) continue;
+      const v = (nome, padrao) => avaliar(c.paint?.[nome] ?? padrao, p, z), opacidade = n1(v(c.type + '-opacity', 1) * 10) / 10;
+      if (!opacidade) continue;
+      if (c.type === 'fill') {
+        const [tx, ty] = v('fill-translate', ['literal', [0, 0]]), borda = v('fill-outline-color', null);
+        svg += `<path d="${d}" fill="${v('fill-color')}" opacity="${opacidade}"${borda ? ` stroke="${borda}" stroke-width=".5"` : ''}${tx || ty ? ` transform="translate(${n1(tx)} ${n1(ty)})"` : ''}/>`;
+      } else {
+        const w = v('line-width', 1), tracejado = c.paint['line-dasharray'];
+        svg += `<path d="${d}" fill="none" stroke="${v('line-color')}" stroke-width="${Math.max(.3, Math.round(w * 100) / 100)}" opacity="${opacidade}" stroke-linecap="${c.layout?.['line-cap'] ?? 'butt'}" stroke-linejoin="${c.layout?.['line-join'] ?? 'miter'}"${tracejado ? ` stroke-dasharray="${tracejado.map(t => Math.round(t * w * 100) / 100).join(' ')}"` : ''}/>`;
+      }
+    }
+  }
+  return svg;
+}
+
+const sinais = {
+  lugar: '<circle cx="32" cy="32" r="8" fill="#86652b" stroke="#fcf4dc" stroke-width="3"/><circle cx="32" cy="32" r="9.6" fill="none" stroke="#2b2a1f" stroke-width=".6"/>',
+  povoado: '<circle cx="32" cy="32" r="5" fill="#53432e"/>',
+  rastro: '<path d="M6 52C18 46 24 30 36 30S50 18 56 12" stroke="#2b2a1f" stroke-width="6" fill="none" stroke-linecap="round" opacity=".35"/><path d="M6 52C18 46 24 30 36 30S50 18 56 12" stroke="#ffbf75" stroke-width="4.4" fill="none" stroke-linecap="round"/><circle cx="55" cy="13" r="5.4" fill="#ffbf75" stroke="#403c3a" stroke-width="1.6"/>'
 };
 
-export function desenhoDoSimbolo(chave, cores = padrao) {
-  const c = {...padrao, ...cores};
-  return `<svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true"><rect width="44" height="44" fill="${c.terra}"/>${desenhos[chave]?.(c) ?? ''}</svg>`;
+export function desenhoDoSimbolo(chave, camadas = []) {
+  const chao = camadas.find(c => c.id === 'terra')?.paint?.['fill-color'] ?? '#e6ddbc', amostra = amostras.get(chave);
+  return `<svg viewBox="0 0 ${LADO} ${LADO}" width="${LADO}" height="${LADO}" aria-hidden="true"><rect width="${LADO}" height="${LADO}" fill="${chao}"/>${amostra ? desenhar(amostra, camadas) : sinais[chave] ?? ''}</svg>`;
 }

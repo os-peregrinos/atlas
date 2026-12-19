@@ -13,7 +13,7 @@ const mapa = {
 
 test('usa o vocabulário de feições da aventura solo',()=>{
   const tipos = feicoesDaCampanha(mapa, raio).features.map(f=>f.properties.tipo);
-  for (const tipo of ['edificacao','cumeeira','clareira','estrada','faixa-estrada','copa','luz-copa']) assert.ok(tipos.includes(tipo), tipo);
+  for (const tipo of ['edificacao','cumeeira','terreno','estrada','faixa-estrada','copa','luz-copa']) assert.ok(tipos.includes(tipo), tipo);
 });
 
 test('a copa tem contorno em lóbulos fechado e a luz fica deslocada',()=>{

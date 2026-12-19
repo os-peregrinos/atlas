@@ -11,7 +11,8 @@ O estilo de Toril define as fontes, os filtros e a ordem das camadas. A função
 - nucleo.js: matemática pura (PES, RAD, distância, deslocamento, planoLocal), validação e busca.
 - estilo.js: o único catálogo de fontes e camadas. Nenhum outro arquivo chama addSource ou addLayer.
 - camera.js: a única construção do mapa. camadas.js: atualização diferencial das feições e visibilidade.
-- arte.js: vocabulário de formas (silhuetas, copas, faixas de via). geografia.js: calibração e projeção das pranchas sobre Toril.
+- arte.js: vocabulário de formas e montagem das feições. texturas.js: o desenho de cada terreno, barranco, cerca, parede e telhado, em funções puras e determinísticas. padroes.js: ladrilhos das terras vistas de longe (florestas, pântanos, areais). legenda.js: um quadro para cada opção, feito da mesma arte e das mesmas camadas do mapa.
+- geografia.js: calibração e projeção das pranchas sobre Toril.
 - mapa.js: o único renderizador e a interface. viagens.js, campanha-mapa.js e trajetos.js apenas alimentam as fontes do estilo.
 - tempo.js: o único controle de tempo (reproduzir, régua e leitura). A campanha principal usa minutos contínuos e as viagens usam os passos do diário; cada projeção define o significado do valor.
 - modulo.js, persistencia.js, registros.js e calendario.js: adaptador do Foundry. web.js: adaptador do Web.

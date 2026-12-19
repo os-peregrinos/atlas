@@ -2,6 +2,7 @@ import { montarCampanha } from './campanha-mapa.js';
 import { montarPavimentos, atualizarFeicoes, graduarDetalhes, definirVisibilidade } from './camadas.js';
 import { prepararViagens } from './viagens.js';
 import { criarMapa } from './camera.js';
+import { registrarPadroes } from './padroes.js';
 import { buscar, indexar, pontos, validarAtlas } from './nucleo.js';
 import { estiloDeToril } from './estilo.js';
 import { obterMundo } from './mundos.js';
@@ -152,6 +153,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
     const inicio = viagens?.inicio ?? {center:mundo.centro,zoom:mundo.zoom};
     mapa = criarMapa(Mapa,{container:palco,style:estilo,...(preferencias.camera ?? inicio),maxBounds:limites});
     mapa.on('error',e=>falha(e.error));
+    registrarPadroes(mapa);
     mapa.touchZoomRotate.disableRotation();
     mapa.addControl(new NavigationControl({showCompass:true}));
     observador = new ResizeObserver(()=>mapa.resize());

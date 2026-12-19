@@ -255,10 +255,14 @@
 .peregrinos-atlas .botao-legenda { position:absolute; left:10px; bottom:40px; z-index:4; display:inline-flex; align-items:center; gap:6px; width:auto; height:auto; padding:5px 10px; border:1px solid #ac986a; border-radius:6px; background:#10282fe6; color:#fff6e1; font:13px Georgia,serif; cursor:pointer; }
 .peregrinos-atlas .botao-legenda .icone { color:#e5c487; }
 .peregrinos-atlas .botao-legenda[aria-expanded=true] { background:#24434a; }
-.peregrinos-atlas .legenda-mapa { position:absolute; left:10px; bottom:76px; z-index:5; display:grid; grid-template-columns:repeat(2,minmax(150px,1fr)); gap:6px 12px; max-height:60%; overflow:auto; padding:10px 12px 12px; background:#f3ead0; color:#2b2a1f; border:2px solid #6b5a3a; border-radius:4px; box-shadow:0 0 0 3px #f3ead0, 0 0 0 4px #6b5a3a, 0 6px 18px #0007; }
-.peregrinos-atlas .legenda-mapa .titulo-legenda { grid-column:1/-1; text-align:center; font:bold 15px Georgia,serif; letter-spacing:.18em; text-transform:uppercase; border-bottom:1px solid #6b5a3a; padding-bottom:4px; }
-.peregrinos-atlas .legenda-mapa .simbolo { display:flex; align-items:center; gap:9px; font:13px Georgia,serif; }
-.peregrinos-atlas .legenda-mapa .arte { flex:none; width:44px; height:44px; border:1.5px solid #2b2a1f; box-shadow:1px 1px 0 #6b5a3a; line-height:0; }
+/* Com `display:grid`, o atributo hidden perde para o estilo: sem esta regra a legenda fechada continuaria à vista. */
+.peregrinos-atlas .legenda-mapa[hidden] { display:none; }
+.peregrinos-atlas .legenda-mapa { position:absolute; left:10px; bottom:76px; z-index:5; width:min(900px,calc(100% - 40px)); max-height:calc(100% - 130px); box-sizing:border-box; overflow:auto; display:flex; flex-wrap:wrap; gap:8px 20px; align-items:flex-start; padding:10px 14px 14px; background:#f3ead0; color:#2b2a1f; border:2px solid #6b5a3a; border-radius:4px; box-shadow:0 0 0 3px #f3ead0, 0 0 0 4px #6b5a3a, 0 6px 18px #0007; }
+.peregrinos-atlas .legenda-mapa .titulo-legenda { flex:0 0 100%; text-align:center; font:bold 16px Georgia,serif; letter-spacing:.18em; text-transform:uppercase; border-bottom:1px solid #6b5a3a; padding-bottom:4px; }
+.peregrinos-atlas .legenda-mapa .grupo-legenda h4 { margin:0 0 5px; padding:0 0 2px; border:0; border-bottom:1px solid #b7a67c; color:#5b4320; font:bold 13px Georgia,serif; }
+.peregrinos-atlas .legenda-mapa .simbolos { display:flex; flex-wrap:wrap; gap:6px 8px; }
+.peregrinos-atlas .legenda-mapa .simbolo { display:flex; flex-direction:column; align-items:center; gap:4px; width:86px; text-align:center; font:12.5px/1.2 Georgia,serif; color:#2b2a1f; }
+.peregrinos-atlas .legenda-mapa .arte { flex:none; width:64px; height:64px; border:1.5px solid #2b2a1f; box-shadow:1px 1px 0 #6b5a3a; line-height:0; overflow:hidden; }
 /* O Foundry dá altura fixa e conteúdo centrado a todo botão: no diário, cada botão volta ao próprio desenho. */
 .peregrinos-atlas .codice button { height:auto; min-height:0; max-height:none; width:auto; line-height:1.25; margin:0; white-space:normal; box-sizing:border-box; flex:none; }
 .peregrinos-atlas .codice .registros-filtros { display:flex; flex-wrap:wrap; gap:4px; }

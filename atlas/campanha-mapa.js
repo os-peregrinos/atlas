@@ -6,7 +6,8 @@ import { controleDeTempo, periodoDoDia } from './tempo.js';
 import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
 import { dataNoTempo } from './harptos.js';
 import { feicoesDaCampanha, itensDoMapa } from './arte.js';
-import { coresDoEstilo, simbolosPresentes, desenhoDoSimbolo } from './legenda.js';
+import { simbolos, desenhoDoSimbolo } from './legenda.js';
+import { estiloDeToril } from './estilo.js';
 import { icones } from './icones.js';
 
 const vazio = {type: 'FeatureCollection', features: []};
@@ -77,29 +78,39 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   }
   quadro.append(barra);
   const popup = criar('div', 'ficha-info'); popup.hidden = true; quadro.append(popup);
-  // Legenda visual: um quadro com a arte de cada símbolo presente nesta visão.
+  // Legenda visual: um quadro com a arte de cada coisa que o mapa desenha.
   const botaoLegenda = criar('button', 'botao-legenda'); botaoLegenda.type = 'button';
   botaoLegenda.innerHTML = icones.legenda; botaoLegenda.append(criar('span', '', 'Legenda'));
   botaoLegenda.setAttribute('aria-expanded', 'false'); botaoLegenda.hidden = true;
   const quadroLegenda = criar('div', 'legenda-mapa'); quadroLegenda.hidden = true;
-  botaoLegenda.onclick = () => { quadroLegenda.hidden = !quadroLegenda.hidden; botaoLegenda.setAttribute('aria-expanded', String(!quadroLegenda.hidden)); };
+  botaoLegenda.onclick = () => { montarLegenda(); quadroLegenda.hidden = !quadroLegenda.hidden; botaoLegenda.setAttribute('aria-expanded', String(!quadroLegenda.hidden)); };
   quadro.append(botaoLegenda, quadroLegenda);
-  function desenharLegenda() {
-    const lista = simbolosPresentes(visao?.mapa);
-    botaoLegenda.hidden = !lista.length;
-    if (!lista.length) { quadroLegenda.hidden = true; return; }
-    const cores = coresDoEstilo(mapa.getStyle?.()?.layers ?? []);
+  // A legenda traz todas as opções do mapa, agrupadas; os desenhos só são feitos na primeira vez que ela abre.
+  let legendaPronta = false;
+  function montarLegenda() {
+    if (legendaPronta) return;
+    legendaPronta = true;
+    const camadas = estiloDeToril('').layers;
     quadroLegenda.replaceChildren(criar('b', 'titulo-legenda', 'Legenda'));
-    for (const [chave, nome] of lista) {
-      const item = criar('div', 'simbolo');
-      const arte = criar('span', 'arte'); arte.innerHTML = desenhoDoSimbolo(chave, cores);
-      item.append(arte, criar('span', '', nome));
-      quadroLegenda.append(item);
+    for (const {grupo, itens} of simbolos) {
+      const bloco = criar('section', 'grupo-legenda'), lista = criar('div', 'simbolos');
+      for (const [chave, nome] of itens) {
+        const item = criar('div', 'simbolo'), arte = criar('span', 'arte');
+        arte.innerHTML = desenhoDoSimbolo(chave, camadas);
+        item.append(arte, criar('span', '', nome));
+        lista.append(item);
+      }
+      bloco.append(criar('h4', '', grupo), lista);
+      quadroLegenda.append(bloco);
     }
+  }
+  function desenharLegenda() {
+    botaoLegenda.hidden = !visao?.mapa;
+    if (!visao?.mapa) { quadroLegenda.hidden = true; botaoLegenda.setAttribute('aria-expanded', 'false'); }
   }
 
   let visao = null, tempo = 0, ocultos = new Set();
-  const alvos = ['silhuetas-vila', 'clareiras-vila'];
+  const alvos = ['silhuetas-vila', 'terrenos-vila', 'clareiras-vila'];
   // O mestre abre com tudo à vista; a névoa das terras não percorridas é uma escolha dele.
   let pronto = false, todas = [], contagem = -1, pendente = null, semNevoa = !!mestre;
 

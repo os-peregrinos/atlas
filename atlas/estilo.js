@@ -8,6 +8,45 @@ const tinta='#2b2a1f';
 
 const afastamentoDeRota=['*',['number',['get','faixa'],0],2.4];
 
+// Larguras em pés: a pena engrossa junto com o desenho, e o traço nunca vira borrão de longe.
+const pes = largura => ['interpolate',['exponential',2],['zoom'],14,['*',largura,.0859],20,['*',largura,5.5]];
+const surgir = (z0,z1,opacidade=1) => ['interpolate',['linear'],['zoom'],z0,0,z1,opacidade];
+const tabela = (campo,cores,padrao) => ['match',['get',campo],...Object.entries(cores).flat(),padrao];
+const coluna = (tintas,i) => Object.fromEntries(Object.entries(tintas).map(([k,v])=>[k,v[i]]));
+
+// Cada terreno com o seu chão: [preenchimento, margem].
+const terrenos = {
+  'pasto-baixo':['#d3d6a2','#a3a66f'], 'pasto-alto':['#b3bd78','#737f43'], 'chao-batido':['#e9d6ab','#cdb27f'],
+  rio:['#7fb2bf','#35606c'], lago:['#8fbcc2','#3c6670'], mar:['#4d8296','#23424f'],
+  brejo:['#bcc99c','#7c8c63'], pantano:['#93a27c','#56643f'], charneca:['#cfcaa3','#9a9268'],
+  rocha:['#c9c4b4','#6f6a5e'], areia:['#f0dfaf','#c9ad72'], 'terra-seca':['#d9b78a','#9b7447']
+};
+// Tintas dos traços de pena: [cor, largura em pés, opacidade].
+const tintas = {
+  grama:['#6f7340',.7,.75], 'grama-fio':['#858a50',.75,.7], 'grama-alta':['#56632c',.95,.85], junco:['#4a5a33',.85,.9], alagado:['#4f7d80',1,.75],
+  gasto:['#b08f62',.8,.6], seixo:['#8a6c48',1.3,.8], pisado:['#b7965f',.9,.6], rodado:['#cdb283',1.1,.8], passo:['#7d6142',1.2,.8],
+  'onda-margem':['#2f5a66',.9,.55], 'onda-clara':['#e4f1ee',.9,.7], 'onda-leve':['#e4f1ee',.7,.45], crista:['#dcebea',1,.7], 'poca-margem':['#38534c',.8,.7],
+  'urze-flor':['#8c5d7f',1.9,.85], fenda:['#59544a',.8,.8], 'pedra-tinta':['#3f3b33',.75,.85], duna:['#b8935a',.85,.75], 'areia-grao':['#a98450',.85,.6], rachadura:['#7c5631',.9,.85]
+};
+const manchas = {
+  touceira:['#8d9c52',.45], pisada:['#d8bf8c',.6], fundo:['#6a9fab',.5], 'agua-rasa':['#8db7b4',.75], poca:['#5b8580',.9], urze:['#a98a9c',.5],
+  'faceta-clara':['#e2decf',.9], 'faceta-escura':['#a39d8d',.9], pedra:['#b9b4a6',1], 'terra-clara':['#e6caa0',.8]
+};
+const telhados = {palha:'#d3b163',telha:'#b0603f',pedra:'#7d8a94',ardosia:'#72766d',madeira:'#8b6b45'};
+const paredes = {madeira:'#7a5532',pedra:'#b3afa3',mista:'#94703f'};
+const pinturas = {verde:'#6f8f55',amarelo:'#d6ae45',vermelho:'#a3452f',azul:'#577a96',branco:'#e8e1cd'};
+const fiadas = {palha:['#8d6c2a',.55,.75],telha:['#6d2f1b',.45,.6],pedra:['#3f4a53',.5,.7],madeira:['#4c3520',.55,.75]};
+const corDoTelhado = ['match',['get','pintura_telhado'],...Object.entries(pinturas).flat(),tabela('cobertura',telhados,'#87583e')];
+const barrancos = {terra:['#ab8456','#cda878','#80592f','#4a3018'], rocha:['#a6a195','#cbc6b8','#7c776c','#37332c'], grama:['#9fac69','#b5bf7c','#7c8a4b','#3f4a22']};
+const manchasDe = (id,nivel,z) => ({id,type:'fill',source:'vila',minzoom:z,filter:['all',filtro('mancha'),['==',['get','nivel'],nivel]],
+  paint:{'fill-color':tabela('tinta',coluna(manchas,0),'#999999'),'fill-opacity':surgir(z,z+1,tabela('tinta',coluna(manchas,1),.6))}});
+const tracosDe = (id,nivel,z) => ({id,type:'line',source:'vila',minzoom:z,filter:['all',filtro('traco'),['==',['get','nivel'],nivel]],
+  layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':tabela('tinta',coluna(tintas,0),'#6f6c44'),
+    'line-width':pes(tabela('tinta',coluna(tintas,1),.8)),'line-opacity':surgir(z,z+1,tabela('tinta',coluna(tintas,2),.7))}});
+
+// Corpos de água fechados que o mundo chama de mar.
+const marFechado = ['in','sea',['downcase',['coalesce',['get','nome'],'']]];
+
 export function estiloDeToril(base) {
   const glyphs = base+'fontes/{fontstack}/{range}.pbf';
   return {
@@ -28,13 +67,29 @@ export function estiloDeToril(base) {
     },
     layers:[
       {id:'mar',type:'background',paint:{'background-color':'#345969'}},
+      // Ondas da costa: faixas cada vez mais estreitas por baixo da terra, então só a metade do mar aparece.
+      ...[[26,'#3d6476'],[22,'#345969'],[16,'#48717f'],[13,'#345969'],[8,'#6b929a'],[5.5,'#3f6675']].map(([largura,cor],i)=>({
+        id:'onda-costa-'+(i+1),type:'line',source:'toril',filter:filtro('terra'),minzoom:3.5,layout:{'line-join':'round'},
+        paint:{'line-color':cor,'line-width':['interpolate',['linear'],['zoom'],3.5,largura*.2,7,largura*.75,11,largura*1.6],'line-opacity':surgir(3.5,5)}})),
       {id:'terra',type:'fill',source:'toril',filter:filtro('terra'),paint:{'fill-color':'#e6ddbc','fill-outline-color':'#80938a'}},
       {id:'vegetacao',type:'fill',source:'toril',filter:filtro('vegetacao'),minzoom:3,paint:{
         'fill-color':['match',['get','classe'],'Ice Sheet','#f2f0ea','Glacier','#ecf0e8','Sand','#e5c991','Ricefield','#b0a66c','Grassland','#b8be90','Swamp','#a3ac88','Blackened Earth','#827d73','#9bb181'],
         'fill-opacity':.79}},
+      {id:'padroes-vegetacao',type:'fill',source:'toril',filter:['all',filtro('vegetacao'),['!',['in',['get','classe'],['literal',['Ice Sheet','Glacier','Blackened Earth']]]]],minzoom:5.5,
+        paint:{'fill-pattern':['match',['get','classe'],'Swamp','padrao-pantano',['Marsh','Wetland'],'padrao-brejo','Sand','padrao-areia','Grassland','padrao-campo','Ricefield','padrao-plantio','padrao-floresta'],
+          'fill-opacity':['interpolate',['linear'],['zoom'],5.5,0,7,.5,12,.6,14.5,.35]}},
       {id:'relevo-regional',type:'fill',source:'toril',filter:filtro('relevo-regional'),minzoom:5.5,
         paint:{'fill-color':'#9f9159','fill-opacity':['interpolate',['linear'],['zoom'],5.5,0,7,.27,10,.31,12.8,.14,15,0]}},
-      {id:'lagos',type:'fill',source:'toril',filter:filtro('lago'),minzoom:3,paint:{'fill-color':'#76a1a6'}},
+      {id:'lagos',type:'fill',source:'toril',filter:filtro('lago'),minzoom:3,paint:{'fill-color':['case',marFechado,'#4d8296','#8fbcc2']}},
+      // Ondas dentro do lago, paralelas à margem. Os mares fechados ficam mais fundos e com mais linhas.
+      ...[[4,.75,false],[9,.5,false],[15,.5,true],[22,.35,true]].map(([recuo,opacidade,soMar],i)=>({id:'ondas-lagos-'+(i+1),type:'line',source:'toril',
+        filter:soMar?['all',filtro('lago'),marFechado]:filtro('lago'),minzoom:6,layout:{'line-join':'round'},
+        paint:{'line-color':['case',marFechado,'#8fb4bb','#cfe3e0'],'line-width':['interpolate',['linear'],['zoom'],6,.5,12,1.2],
+          'line-offset':['interpolate',['linear'],['zoom'],6,recuo*.5,9,recuo,14,recuo*1.8],'line-opacity':surgir(6,7.5,opacidade)}})),
+      {id:'margens-lagos',type:'line',source:'toril',filter:filtro('lago'),minzoom:5,layout:{'line-join':'round'},
+        paint:{'line-color':'#3c6670','line-width':['interpolate',['linear'],['zoom'],5,.4,9,1.2,14,2.4],'line-opacity':.85}},
+      {id:'margens-rios',type:'line',source:'toril',filter:filtro('rio'),minzoom:7,layout:{'line-join':'round','line-cap':'round'},
+        paint:{'line-color':'#35606c','line-width':['interpolate',['linear'],['zoom'],7,1.3,9,2.3,14,4.6],'line-opacity':surgir(7,8.5,.8)}},
       {id:'rios',type:'line',source:'toril',filter:filtro('rio'),minzoom:4,paint:{'line-color':'#62979c','line-width':['interpolate',['linear'],['zoom'],4,.55,9,1.4,14,2.7]}},
       {id:'estradas-base',type:'line',source:'toril',filter:filtro('estrada'),minzoom:5,layout:{'line-join':'round','line-cap':'round'},
         paint:{'line-color':'#9c7b59','line-width':['interpolate',['linear'],['zoom'],5,.4,8,1.15,14,2.4],'line-opacity':.8}},
@@ -42,31 +97,52 @@ export function estiloDeToril(base) {
         paint:{'line-color':'#9c7b59','line-width':['interpolate',['linear'],['zoom'],5,.4,8,1.15,14,2.4],'line-opacity':['interpolate',['linear'],['zoom'],12,.8,14.2,.55,15.1,0]}},
       {id:'clareiras-vila',type:'fill',source:'vila',filter:filtro('clareira'),minzoom:14,
         paint:{'fill-color':'#cec39f','fill-opacity':['interpolate',['linear'],['zoom'],14,0,16,.55]}},
+      {id:'terrenos-vila',type:'fill',source:'vila',filter:filtro('terreno'),minzoom:13.5,
+        paint:{'fill-color':tabela('material',coluna(terrenos,0),'#d3d6a2'),'fill-opacity':surgir(13.5,15,.92)}},
+      {id:'margens-terrenos-vila',type:'line',source:'vila',filter:filtro('terreno'),minzoom:14.2,layout:{'line-join':'round'},
+        paint:{'line-color':tabela('material',coluna(terrenos,1),'#a3a66f'),
+          'line-width':pes(['match',['get','material'],['rio','lago','mar'],1.8,['rocha','pantano'],1.3,.9]),
+          'line-opacity':surgir(14.2,15.4,['match',['get','material'],['rio','lago','mar','rocha'],.95,'chao-batido',.25,.6])}},
+      {id:'chao-mata-vila',type:'fill',source:'vila',filter:filtro('chao-mata'),minzoom:13.5,
+        paint:{'fill-color':['match',['get','material'],'floresta','#6d7d52','#b9c08a'],'fill-opacity':surgir(13.5,15,['match',['get','material'],'floresta',.9,.6])}},
       {id:'colinas-vila',type:'fill',source:'vila',filter:filtro('colina'),minzoom:14,
-        paint:{'fill-color':'#b1ad79','fill-opacity':['interpolate',['linear'],['zoom'],14,0,16,.32]}},
+        paint:{'fill-color':['match',['get','material'],'grama','#a7b26a','rocha','#c3ab72','#b1ad79'],
+          'fill-opacity':['interpolate',['linear'],['zoom'],14,0,16,['match',['get','material'],'grama',.5,'rocha',.75,.32]]}},
       {id:'topo-colinas-vila',type:'fill',source:'vila',filter:filtro('topo-colina'),minzoom:14,
-        paint:{'fill-color':'#e6dfb8','fill-opacity':['interpolate',['linear'],['zoom'],14,0,16,['match',['get','nivel'],2,.5,.38]]}},
+        paint:{'fill-color':['match',['get','material'],'grama','#dfe0ae','rocha','#e3d2a2','#e6dfb8'],'fill-opacity':['interpolate',['linear'],['zoom'],14,0,16,['match',['get','nivel'],2,.5,.38]]}},
       {id:'relevo-vila',type:'line',source:'vila',filter:filtro('relevo'),minzoom:14,
         layout:{'line-cap':'butt','line-join':'round'},
-        paint:{'line-color':'#5d4b30','line-width':['interpolate',['linear'],['zoom'],14,.4,17,.9,18.5,1.3],
+        paint:{'line-color':['match',['get','material'],'grama','#66703a','rocha','#5a4526','#5d4b30'],'line-width':['interpolate',['linear'],['zoom'],14,.4,17,.9,18.5,1.3],
           'line-opacity':['interpolate',['linear'],['zoom'],14,0,15.5,.62],'line-dasharray':[5,1.6,1.2,1.6,2.6,1.6]}},
       {id:'bordas-colinas-vila',type:'line',source:'vila',filter:filtro('borda-colina'),minzoom:14,
         layout:{'line-cap':'butt','line-join':'round'},
-        paint:{'line-color':'#4a3b25','line-width':['interpolate',['linear'],['zoom'],14,.5,17,1.2,18.5,1.7],
+        paint:{'line-color':['match',['get','material'],'grama','#4c5528','rocha','#3a2d1b','#4a3b25'],'line-width':['interpolate',['linear'],['zoom'],14,.5,17,1.2,18.5,1.7],
           'line-opacity':['interpolate',['linear'],['zoom'],14,0,15.5,.8],'line-dasharray':[7,1.4,1.6,1.4]}},
       {id:'hachuras-colinas-vila',type:'line',source:'vila',filter:filtro('hachura-colina'),minzoom:15.2,
-        layout:{'line-cap':'round'},paint:{'line-color':'#4a3b25','line-width':['interpolate',['linear'],['zoom'],15.2,.4,18,1.2],
+        layout:{'line-cap':'round'},paint:{'line-color':['match',['get','material'],'grama','#4c5528','rocha','#2e2416','#4a3b25'],
+          'line-width':['interpolate',['linear'],['zoom'],15.2,.4,18,['match',['get','material'],'rocha',1.7,1.2]],
           'line-opacity':['interpolate',['linear'],['zoom'],15.2,0,16.2,.85]}},
+      manchasDe('manchas-vila','chao',14.8),
+      tracosDe('tracos-vila','chao',15),
       {id:'grama-vila',type:'line',source:'vila',filter:filtro('grama'),minzoom:15.8,
         layout:{'line-cap':'round','line-join':'miter'},paint:{'line-color':'#6f6c44','line-width':['interpolate',['linear'],['zoom'],15.8,.4,18,.9],
           'line-opacity':['interpolate',['linear'],['zoom'],15.8,0,16.8,.7]}},
       {id:'taludes-vila',type:'line',source:'vila',filter:filtro('talude'),minzoom:15.1,
         layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#4a3b25','line-width':['interpolate',['linear'],['zoom'],15.1,.7,18,1.6],'line-opacity':.85}},
       {id:'lavouras-vila',type:'fill',source:'vila',filter:filtro('lavoura'),minzoom:14.1,
-        paint:{'fill-color':'#cdb381','fill-opacity':['interpolate',['linear'],['zoom'],14.1,0,15.8,.77]}},
-      {id:'sulcos-vila',type:'line',source:'vila',filter:filtro('sulco'),minzoom:15.1,
+        paint:{'fill-color':['match',['get','material'],'vazia','#c09a6b','plantada','#d2bd86','#cdb381'],
+          'fill-opacity':['interpolate',['linear'],['zoom'],14.1,0,15.8,['match',['get','material'],['vazia','plantada'],.92,.77]]}},
+      {id:'sulcos-vila',type:'line',source:'vila',filter:['all',filtro('sulco'),['!',['has','material']]],minzoom:15.1,
         layout:{'line-cap':'butt'},paint:{'line-color':['match',['get','tom'],1,'#6e5a2e','#86663f'],'line-width':['interpolate',['linear'],['zoom'],15.1,.25,18,['match',['get','tom'],1,1.1,.75]],
           'line-opacity':['interpolate',['linear'],['zoom'],15.1,0,16.4,['match',['get','tom'],1,.75,.5]]}},
+      {id:'leiras-vila',type:'line',source:'vila',filter:['all',filtro('sulco'),['has','material']],minzoom:15,
+        paint:{'line-color':['match',['get','material'],'vazia',['match',['get','tom'],1,'#7a5430','#8f6a41'],'#9c7c47'],
+          'line-width':pes(['match',['get','material'],'vazia',1.3,1]),'line-opacity':surgir(15,16.2,['match',['get','material'],'vazia',.85,.6])}},
+      // As plantas são pontos redondos sobre a leira: de perto, pés separados; de longe, uma fileira verde.
+      {id:'sombra-plantas-vila',type:'line',source:'vila',filter:filtro('planta'),minzoom:15,layout:{'line-cap':'round'},
+        paint:{'line-color':'#4d5a28','line-width':pes(3.4),'line-dasharray':[.01,1.6],'line-opacity':surgir(15,16,.75)}},
+      {id:'plantas-vila',type:'line',source:'vila',filter:filtro('planta'),minzoom:15,layout:{'line-cap':'round'},
+        paint:{'line-color':['match',['get','tom'],1,'#7f9648','#93a552'],'line-width':pes(2.4),'line-dasharray':[.01,2.267],'line-opacity':surgir(15,16,1)}},
       {id:'divisas-lavouras-vila',type:'line',source:'vila',filter:filtro('divisa-lavoura'),minzoom:14.8,
         layout:{'line-cap':'round'},paint:{'line-color':'#5b4630','line-width':['interpolate',['linear'],['zoom'],14.8,.4,18,1.4],
           'line-opacity':['interpolate',['linear'],['zoom'],14.8,0,16,.8]}},
@@ -84,7 +160,21 @@ export function estiloDeToril(base) {
         paint:{'fill-color':'#5e7047','fill-opacity':['interpolate',['linear'],['zoom'],14.4,0,15.8,1]}},
       {id:'luz-copas-vila',type:'fill',source:'vila',filter:filtro('luz-copa'),minzoom:15.4,
         paint:{'fill-color':'#9eae72','fill-opacity':['interpolate',['linear'],['zoom'],15.4,0,17,['case',['get','bosque'],.38,.67]]}},
-            {id:'hachuras-taludes-vila',type:'line',source:'vila',filter:filtro('hachura-talude'),minzoom:15.6,
+      {id:'sombra-barrancos-vila',type:'line',source:'vila',filter:['all',filtro('borda-barranco'),['==',['get','tom'],0]],minzoom:14.6,
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2f2a1a','line-width':pes(6),'line-opacity':surgir(14.6,15.6,.18)}},
+      {id:'barrancos-vila',type:'fill',source:'vila',filter:filtro('barranco'),minzoom:14.2,
+        paint:{'fill-color':tabela('material',coluna(barrancos,0),'#ab8456'),'fill-opacity':surgir(14.2,15.2,['match',['get','material'],'grama',.75,1])}},
+      {id:'facetas-barrancos-vila',type:'fill',source:'vila',filter:filtro('faceta-barranco'),minzoom:14.8,
+        paint:{'fill-color':['case',['==',['get','tom'],1],tabela('material',coluna(barrancos,1),'#cda878'),tabela('material',coluna(barrancos,2),'#80592f')],'fill-opacity':surgir(14.8,15.8,.85)}},
+      {id:'hachuras-barrancos-vila',type:'line',source:'vila',filter:filtro('hachura-barranco'),minzoom:14.8,
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':tabela('material',coluna(barrancos,3),'#4a3018'),'line-width':pes(.8),'line-opacity':surgir(14.8,15.8,.85)}},
+      {id:'bordas-barrancos-vila',type:'line',source:'vila',filter:filtro('borda-barranco'),minzoom:14.2,
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':tabela('material',coluna(barrancos,3),'#4a3018'),
+          'line-width':pes(['case',['==',['get','tom'],1],['match',['get','material'],'grama',1,1.8],['match',['get','material'],'grama',.01,1]]),
+          'line-opacity':surgir(14.2,15.2,['case',['all',['==',['get','material'],'grama'],['==',['get','tom'],0]],0,.95])}},
+      manchasDe('manchas-barrancos-vila','barranco',15),
+      tracosDe('tracos-barrancos-vila','barranco',15),
+      {id:'hachuras-taludes-vila',type:'line',source:'vila',filter:filtro('hachura-talude'),minzoom:15.6,
         layout:{'line-cap':'round'},paint:{'line-color':'#5d4b30','line-opacity':.75,'line-width':['interpolate',['linear'],['zoom'],15.6,.5,18,1.1]}},
       {id:'lagoas-vila',type:'fill',source:'vila',filter:filtro('lagoa'),minzoom:14.4,
         paint:{'fill-color':'#92b5ae','fill-outline-color':'#627f75','fill-opacity':['interpolate',['linear'],['zoom'],14.4,0,16,.94]}},
@@ -114,18 +204,30 @@ export function estiloDeToril(base) {
       {id:'margens-viarias-vila',type:'fill',source:'vila',minzoom:14.75,
         filter:['in',['get','tipo'],['literal',['faixa-estrada','faixa-caminho']]],
         paint:{'fill-color':'#faefd4','fill-opacity':['interpolate',['linear'],['zoom'],14.75,0,15.8,1]}},
+      {id:'margens-trilhas-vila',type:'fill',source:'vila',minzoom:14.75,filter:filtro('faixa-trilha'),
+        paint:{'fill-color':'#efdfb8','fill-opacity':surgir(14.75,15.8,.8)}},
+      tracosDe('tracos-vias-vila','via',15.2),
       {id:'vila-referencia-destaque',type:'line',source:'vila',filter:['==',['get','ref'],''],
         layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#745222','line-width':4.5,'line-opacity':.85}},
       {id:'patios-vila',type:'fill',source:'vila',filter:filtro('patio'),minzoom:14.75,
         paint:{'fill-color':'#faefd4','fill-opacity':['interpolate',['linear'],['zoom'],14.75,0,15.8,1]}},
+      tracosDe('tracos-patios-vila','patio',15.4),
       {id:'tinta-areas-vila',type:'line',source:'vila',minzoom:14.6,
         filter:['in',['get','tipo'],['literal',['lavoura','lagoa']]],
         layout:{'line-join':'round'},paint:{'line-color':'#5b4a33','line-width':['interpolate',['linear'],['zoom'],14.6,.25,18,1],
           'line-opacity':['interpolate',['linear'],['zoom'],14.6,0,16,.55]}},
       {id:'cercas-vila',type:'line',source:'vila',filter:filtro('cerca'),minzoom:15.8,
-        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#685746',
-          'line-width':['interpolate',['linear'],['zoom'],15.8,.65,18,1.8]}},
-      {id:'mouroes-vila',type:'line',source:'vila',filter:filtro('cerca'),minzoom:16.6,
+        layout:{'line-join':'miter','line-cap':'butt'},paint:{'line-color':'#685746',
+          'line-width':['interpolate',['linear'],['zoom'],15.8,.65,18,1.8,20,4.5]}},
+      {id:'mouroes-fincados-vila',type:'fill',source:'vila',filter:filtro('mourao'),minzoom:16,
+        paint:{'fill-color':'#5b412a','fill-outline-color':'#2b2119','fill-opacity':surgir(16,16.8,1)}},
+      {id:'tinta-muros-vila',type:'line',source:'vila',filter:filtro('muro'),minzoom:14.8,
+        layout:{'line-join':'miter','line-cap':'square'},paint:{'line-color':'#37332c','line-width':pes(5),'line-opacity':surgir(14.8,15.6,1)}},
+      {id:'muros-vila',type:'line',source:'vila',filter:filtro('muro'),minzoom:14.8,
+        layout:{'line-join':'miter','line-cap':'square'},paint:{'line-color':'#bab5a8','line-width':pes(3.6),'line-opacity':surgir(14.8,15.6,1)}},
+      {id:'juntas-muros-vila',type:'line',source:'vila',filter:filtro('junta-muro'),minzoom:15.6,
+        layout:{'line-cap':'butt'},paint:{'line-color':'#57524a','line-width':pes(.6),'line-opacity':surgir(15.6,16.4,.9)}},
+      {id:'mouroes-vila',type:'line',source:'vila',filter:['all',filtro('cerca'),['!',['has','comMouroes']]],minzoom:16.6,
         layout:{'line-cap':'butt'},paint:{'line-color':'#4a3a2b','line-width':['interpolate',['linear'],['zoom'],16.6,1.6,18.5,4.2],
           'line-dasharray':[.55,5.5],'line-opacity':['interpolate',['linear'],['zoom'],16.6,0,17.3,1]}},
       {id:'carrocas-vila',type:'fill',source:'vila',filter:filtro('carroca-coberta'),minzoom:16.5,
@@ -160,9 +262,20 @@ export function estiloDeToril(base) {
         paint:{'fill-color':'#3d3022','fill-translate':sombra(2.4,3.3),
           'fill-opacity':['interpolate',['linear'],['zoom'],14.7,0,16,.3]}},
       {id:'silhuetas-vila',type:'fill',source:'vila',filter:filtro('edificacao'),minzoom:14.7,
-        paint:{'fill-color':['match',['get','cobertura'],'ardosia','#72766d','telha','#a2674a','#87583e'],'fill-outline-color':'#524a3a','fill-opacity':['interpolate',['linear'],['zoom'],14.7,0,15.3,.91,16.3,.96]}},
+        paint:{'fill-color':['case',['has','parede'],['match',['get','pintura_parede'],...Object.entries(pinturas).flat(),tabela('parede',paredes,'#7a5532')],corDoTelhado],'fill-outline-color':'#524a3a','fill-opacity':['interpolate',['linear'],['zoom'],14.7,0,15.3,.91,16.3,.96]}},
+      {id:'juntas-paredes-vila',type:'line',source:'vila',filter:filtro('junta-parede'),minzoom:16,
+        paint:{'line-color':['match',['get','parede'],'pedra','#5c574d','#432c17'],'line-width':pes(.5),'line-opacity':surgir(16,16.8,.85)}},
+      {id:'telhados-vila',type:'fill',source:'vila',filter:filtro('telhado'),minzoom:14.7,
+        paint:{'fill-color':corDoTelhado,'fill-opacity':surgir(14.7,15.3,1)}},
       {id:'aguas-sombra-vila',type:'fill',source:'vila',filter:filtro('agua-sombra'),minzoom:15.3,
         paint:{'fill-color':'#1e150d','fill-opacity':['interpolate',['linear'],['zoom'],15.3,0,16.3,.28]}},
+      {id:'fiadas-vila',type:'line',source:'vila',filter:filtro('fiada'),minzoom:15.6,
+        paint:{'line-color':tabela('cobertura',coluna(fiadas,0),'#4c3520'),'line-width':pes(tabela('cobertura',coluna(fiadas,1),.5)),
+          'line-opacity':surgir(15.6,16.6,tabela('cobertura',coluna(fiadas,2),.6))}},
+      {id:'tinta-telhados-vila',type:'line',source:'vila',filter:filtro('telhado'),minzoom:15.2,
+        layout:{'line-join':'miter'},paint:{'line-color':tinta,'line-width':pes(.8),'line-opacity':surgir(15.2,16,.9)}},
+      {id:'cantos-paredes-vila',type:'fill',source:'vila',filter:filtro('canto-parede'),minzoom:15.6,
+        paint:{'fill-color':['match',['get','parede'],'pedra','#c4c0b4','#5b3c20'],'fill-outline-color':tinta,'fill-opacity':surgir(15.6,16.4,1)}},
       {id:'tinta-edificios-vila',type:'line',source:'vila',filter:filtro('edificacao'),minzoom:14.7,
         layout:{'line-join':'miter'},paint:{'line-color':tinta,'line-width':['interpolate',['linear'],['zoom'],14.7,.4,18,1.9],
           'line-opacity':['interpolate',['linear'],['zoom'],14.7,0,15.5,.95]}},
