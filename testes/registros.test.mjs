@@ -218,7 +218,7 @@ test('duas cenas na mesma hora não compartilham fichas nem relatos reservados',
   await mkdir(almanaque,{recursive:true});
   await writeFile(join(almanaque,'cap01.json'),JSON.stringify({particular:true,
     citacoes:[{titulo:'A confissão',envolvidos:'Velha Vendedora',texto:'Confidência',ouvintes:['Beto Beta']}],
-    perspectivas:{'Cena um':{reservado_a:['Beto Beta'],resumo_comum:'Uma despedida'}}}));
+    perspectivas:{'Cena um':{reservado_a:['Beto Beta'],resumo_comum:'Uma despedida',titulo_comum:'Na praça'}}}));
   const dados = await projetarRegistros(raiz);
   const [ana,beto] = ['pj_a','pj_b'].map(id => dados.personagens.find(p => p.id === id));
   assert.deepEqual(beto.registros.map(r => r.id),['n2']);
@@ -226,5 +226,7 @@ test('duas cenas na mesma hora não compartilham fichas nem relatos reservados',
   assert.ok(!JSON.stringify(ana).includes('Confidência'));
   assert.ok(!JSON.stringify(dados.mestre).includes('Visão do mestre de'), 'o estado global pode conter acontecimentos posteriores');
   assert.equal(ana.mapa.eventos[0].resumo,'Uma despedida');
+  assert.equal(ana.mapa.eventos[0].titulo,'Na praça');
+  assert.equal(dados.mapa.eventos[0].titulo,'Cena um');
   assert.equal(dados.mapa.eventos[0].resumo,'r');
 });

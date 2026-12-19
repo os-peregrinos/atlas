@@ -100,7 +100,10 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
       id, personagens, de, para, caminho, ritmo, modo, tipo_via, terreno,
       distancia:{valor:distancia?.valor, unidade:distancia?.unidade, qualidade:distancia?.qualidade},
       inicio:minutos(inicio.momento), fim:minutos(fim.momento)})),
-    eventos:eventos.map(e => ({ordem:e.ordem, titulo:e.titulo, minuto:minutos(momentoDo(e)), local:e.local, resumo:jogador && e.regra?.reservado_a && !e.regra.reservado_a.includes(jogador.titulo) ? e.regra.resumo_comum : e.resumo}))
+    eventos:eventos.map(e => {
+      const comum = jogador && e.regra?.reservado_a && !e.regra.reservado_a.includes(jogador.titulo);
+      return {ordem:e.ordem, titulo:comum && e.regra.titulo_comum || e.titulo, minuto:minutos(momentoDo(e)), local:e.local, resumo:comum ? e.regra.resumo_comum : e.resumo};
+    })
   };
 }
 
