@@ -16,7 +16,7 @@ export function montarHeroi(heroi, codice, {ator = null, proprio = false} = {}) 
   const achados = codice.fichas.filter(f => f.categoria === 'item' || f.categoria === 'documento');
   const porNome = new Map(achados.map(f => [normalizar(f.nome), f]));
   const mochila = (ator?.itens ?? []).map(i => {
-    // "Livro de Preces" na ficha de ator é o "Livro de Preces de Kalael" do diário.
+    // "Livro de Orações" na ficha de ator é o "Livro de Orações de Fulano" do diário.
     const f = porNome.get(normalizar(i.nome)) ?? porNome.get(normalizar(i.nome + ' de ' + heroi.nome.split(' ')[0]));
     const origem = f?.historico.find(h => h.local) ?? f?.historico[0];
     return {nome:i.nome, img:i.img ?? null, quantidade:i.quantidade ?? 1, ficha:f?.id ?? null,
