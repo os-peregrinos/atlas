@@ -130,6 +130,10 @@ test('a pista de um objeto sem texto guarda só o objeto; a de um documento exig
   const com = escritos => campanha({escritos, pistas:[semTrecho], missoes:[missao]}).then(c => projetarRegistros(c, {ateEpisodio:1}));
   await assert.rejects(com([]), /sem o trecho/);
   await com([{ficha:carta.ficha, aparencia:'Folha ilegível.', leitores:carta.leitores}]);
+  // Sem leitores, a aparência chega a quem recebeu a pista, e ninguém consta como leitor.
+  const visto = await com([{ficha:carta.ficha, aparencia:'Folha ilegível.', leitores:[]}]);
+  for (const p of visto.personagens) assert.deepEqual(p.registros.find(x => x.id === 'd1').escrito,
+    {capitulo:1, texto:'', aparencia:'Folha ilegível.', idioma:null, imagem:null, lido_por:[]});
   await assert.rejects(projetar({...pista, trecho:'Nunca foi escrito.'}), /não está no escrito/);
   await assert.rejects(projetar({...pista, item:'Espada Partida'}), /não está no escrito/);
   await assert.rejects(projetar({...pista, item:undefined}), /sem o item/);

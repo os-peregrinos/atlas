@@ -311,7 +311,7 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
     if (!pista.texto) continue;
     // Pista tirada de um item: guarda o item (documento, mapa, arma, qualquer objeto) e, quando ele tem texto, o trecho
     // exato. Uma pista também pode servir a mais de uma missão.
-    let item = null;
+    let item = null, vista = null;
     if (x.trecho && !x.item) throw Error('Trecho sem o item de origem: ' + x.id);
     if (x.item) {
       item = porTitulo.get(norm(x.item));
@@ -322,6 +322,8 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       if (!x.trecho && (texto || item.categoria === 'documento' && !copia)) throw Error('Pista de um escrito sem o trecho: ' + x.item);
       if (x.trecho && !corrido(texto).includes(corrido(x.trecho))) throw Error('Trecho que não está no escrito conhecido até o capítulo: ' + x.item);
       pista.item = item.id;
+      // Escrito sem palavras nem desenho guarda só o que se viu: quem recebe a pista recebe também essa aparência.
+      if (copia && !texto && !copia.imagem) vista = copia;
       if (x.trecho) pista.trecho = String(x.trecho).trim();
     }
     if (x.missoes?.length) pista.missoes = x.missoes.map(titulo => {
@@ -336,7 +338,10 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       const r = fichaDo(destino, base);
       r.rumores = [...(r.rumores ?? []), pista];
       // Quem sabe da pista sabe de onde ela saiu; as palavras do item continuam só com quem leu.
-      if (item) fichaDo(destino, item);
+      if (item) {
+        const r = fichaDo(destino, item);
+        if (vista) r.escrito ??= vista;
+      }
     }
   }
   for (const [titulo, m] of almanaque.missoes) {
