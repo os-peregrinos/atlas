@@ -136,7 +136,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     const paineis = [[botaoRegistros, ehDoDiario], [botaoMissoes, ehMissao]];
     contar = () => {
       for (const [alvo, quais] of paineis) {
-        const b = alvo.querySelector('.contagem'), n = (atual?.registros ?? []).filter(quais).length;
+        const b = alvo.querySelector('.contagem'), n = (atual?.registros ?? []).filter(r => quais(r) && !r.pertence_a).length;
         b.textContent = n ? String(n) : '';
         b.hidden = !n;
       }

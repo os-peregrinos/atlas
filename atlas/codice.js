@@ -75,6 +75,7 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
   const passagens = new Map(lugares.map(l => [l.id, []]));
   const cenas = new Map();
   const apelidos = registros.map(r => [r.id, nomesDe(r)]);
+  for (const r of registros) if (r.pertence_a) ligar(r.id, r.pertence_a);
 
   for (const r of registros) {
     // Menções: o nome de outra ficha aparece no que se sabe desta.
@@ -99,7 +100,7 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
     const inicio = primeira(r);
     return {
       id:r.id, categoria:r.categoria, nome:r.nome, tipo:tipos[r.categoria],
-      resumo:r.resumo ?? '', situacao:r.situacao ?? '', localizacao:r.localizacao ?? '',
+      resumo:r.resumo ?? '', situacao:r.situacao ?? '', localizacao:r.localizacao ?? '', pertence_a:porId.has(r.pertence_a) ? r.pertence_a : null, dentro:[],
       conhecido_como:r.conhecido_como ?? null, revelado:r.revelado ?? null,
       combate:r.combate ?? [], perfil:r.perfil ?? null, batalhas:[], tiradas:[], ecos:r.ecos ?? [],
       primeira: inicio ? quando(inicio) : '',
@@ -119,11 +120,13 @@ export function montarCodice(registros, {ateEpisodio} = {}) {
     };
   });
   const porFicha = new Map(fichas.map(f => [f.id, f]));
+  // Um lugar maior lista os lugares que ficam nele, na ordem em que foram visitados.
+  for (const f of [...fichas].sort((a, b) => a.ordem - b.ordem)) if (f.pertence_a) porFicha.get(f.pertence_a).dentro.push(f.id);
   // Cada item sabe que pistas saíram dele.
   for (const f of fichas) for (const p of f.pistas) if (p.item) porFicha.get(p.item)?.tiradas.push({...p, ficha:f.id});
   const placar = {
     rostos: fichas.filter(f => f.categoria === 'npc').length,
-    lugares: lugares.length,
+    lugares: lugares.filter(l => !porId.has(l.pertence_a)).length,
     achados: fichas.filter(f => f.categoria === 'item' || f.categoria === 'documento').length,
     pistas: fichas.reduce((s, f) => s + f.pistas.length, 0),
     missoes: fichas.filter(f => f.categoria === 'missao').length,

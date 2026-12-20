@@ -58,7 +58,7 @@ export function feitos(codice, mapa = null) {
     }
   };
   // As fichas vêm em ordem do primeiro encontro, para que o feito leve a data de quando foi alcançado.
-  const porTipo = c => codice.fichas.filter(f => f.categoria === c)
+  const porTipo = c => codice.fichas.filter(f => f.categoria === c && !f.pertence_a)
     .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)).map(f => ({quando:f.primeira}));
   if (mapa?.trechos?.length) {
     let pes = 0;

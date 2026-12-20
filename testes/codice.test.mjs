@@ -86,3 +86,12 @@ test('os ecos do passado chegam à ficha e o diário conjunto junta ecos e cenas
   const codice = montarCodice(junta.registros, {ateEpisodio:1});
   assert.deepEqual(codice.ficha('n1').ecos, [eco]);
 });
+
+test('o lugar de um pino fica dentro do lugar maior e não infla as contagens', () => {
+  const c = montarCodice([...registros, {id:'ponto:1:a', categoria:'local', nome:'Roda do Moinho', pertence_a:'l1', historico:[]},
+    {id:'ponto:1:b', categoria:'local', nome:'Curva', pertence_a:'sumido', historico:[]}], {ateEpisodio:1});
+  assert.deepEqual(c.ficha('l1').dentro, ['ponto:1:a']);
+  assert.ok(c.ficha('ponto:1:a').ligacoes.includes('l1'));
+  assert.equal(c.ficha('ponto:1:b').pertence_a, null);
+  assert.equal(c.placar.lugares, 3);
+});

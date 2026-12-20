@@ -172,7 +172,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       aviso.textContent = campo.value = '';
       lista.replaceChildren();
     }
-    const possuiTrajeto = id => integracao.visao?.()?.mapa?.pontos.some(p => p.registro_id === id);
+    const possuiTrajeto = id => integracao.visao?.()?.mapa?.pontos.some(p => p.registro_id === id || p.pertence_a === id);
     function selecionar(local,mover=true) {
       if (mover) limpar();
       selecionado = local.id;

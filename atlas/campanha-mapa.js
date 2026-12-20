@@ -267,7 +267,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       }
     },
     focar(registro, nome) {
-      const candidatos = (visao?.mapa?.pontos ?? []).filter(x => x.registro_id === registro);
+      const candidatos = (visao?.mapa?.pontos ?? []).filter(x => x.registro_id === registro || x.pertence_a === registro);
       if (!candidatos.length) return false;
       // Centra no conjunto dos pontos do lugar; o diário ocupa a esquerda, então o alvo vai um pouco à direita.
       const centro = [0, 1].map(i => candidatos.reduce((s, x) => s + x.ponto[i], 0) / candidatos.length);

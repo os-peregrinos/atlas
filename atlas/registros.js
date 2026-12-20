@@ -213,7 +213,7 @@ export function montarRegistros(raiz, visao, extras = {}) {
     return entregar;
   }
   const codice = montarCodice(visao.registros, {ateEpisodio: visao.ate_episodio});
-  const pontos = new Set((visao.mapa?.pontos ?? []).map(p => p.registro_id).filter(Boolean));
+  const pontos = new Set((visao.mapa?.pontos ?? []).flatMap(p => [p.registro_id, p.pertence_a]).filter(Boolean));
   const todasNovas = codice.placar.novidades === codice.fichas.length;
   const ehNova = f => extras.novas ? extras.novas.has(f.id) : (f.nova && !todasNovas);
   const naBolsa = f => ['item','documento'].includes(f.categoria) && Boolean(extras.bolsa?.has(normal(f.nome)));
@@ -282,7 +282,7 @@ export function montarRegistros(raiz, visao, extras = {}) {
     const opcoes = [...(herois.length ? ['heroi'] : []), ...(sessao ? ['sessao'] : []), null, ...presentes, ...(paralelas.length ? ['paralelas'] : []), ...(conquistas.length ? ['feitos'] : [])];
     filtros.replaceChildren(...opcoes.map(c => {
       const e = especiais[c];
-      const qtd = e ? e.qtd : c ? codice.fichas.filter(f => f.categoria === c).length : codice.fichas.filter(f => f.categoria !== 'missao').length;
+      const qtd = e ? e.qtd : codice.fichas.filter(f => !f.pertence_a && (c ? f.categoria === c : f.categoria !== 'missao')).length;
       const rotulo = e ? e.rotulo : c ? tipos[c].rotulo : 'Tudo';
       // Filtros compactos: ícone e contagem; o selecionado mostra também o nome.
       const b = botao('filtro', icone(e ? e.icone : c ? tipos[c].icone : 'fa-book-open'),
@@ -317,7 +317,7 @@ export function montarRegistros(raiz, visao, extras = {}) {
     }
     if (categoria === 'heroi') { desenharHerois(); return; }
     if (categoria === 'sessao') { const alvo = criar('div', 'pagina'); desenharSessao(alvo, sessao, {abrir:id => abrir(id, true)}); grade.replaceChildren(alvo); return; }
-    const vistas = procurar(codice, busca.value, categoria).filter(f => f.categoria !== 'missao')
+    const vistas = procurar(codice, busca.value, categoria).filter(f => f.categoria !== 'missao' && (!f.pertence_a || busca.value.trim()))
       .sort((a, b) => ordemCodice.indexOf(a.categoria)-ordemCodice.indexOf(b.categoria) || a.nome.localeCompare(b.nome, 'pt'));
     let grupoAtual = null;
     grade.replaceChildren(...vistas.flatMap(f => {
@@ -362,6 +362,7 @@ export function montarRegistros(raiz, visao, extras = {}) {
       abrirAtor.onclick = () => ator.sheet?.render(true);
       ficha.append(abrirAtor);
     }
+    if (f.pertence_a) { const onde = criar('div', 'grupo-ligacoes'); onde.append(criar('small', '', 'Fica em'), chip(f.pertence_a)); ficha.append(onde); }
     if (f.resumo) ficha.append(criar('p', 'resumo', f.resumo));
     else if (f.objetivo) ficha.append(criar('p', 'resumo', f.objetivo));
     const fatos = criar('dl', 'fatos');
@@ -419,6 +420,12 @@ export function montarRegistros(raiz, visao, extras = {}) {
       ficha.append(secao('Batalhas'));
       const grupo = criar('div', 'grupo-ligacoes');
       grupo.append(...f.batalhas.map(b => chip(b.ficha)));
+      ficha.append(grupo);
+    }
+    if (f.dentro.length) {
+      ficha.append(secao('Lugares daqui'));
+      const grupo = criar('div', 'grupo-ligacoes');
+      grupo.append(...f.dentro.map(chip));
       ficha.append(grupo);
     }
     if (f.passagens.length) {

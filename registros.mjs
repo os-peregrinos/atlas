@@ -58,7 +58,9 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
   const meus = id => !ids || ids.has(id);
   const trechos = rotas.trechos.filter(t => !nomeJogador || t.personagens.includes(nomeJogador));
   const usados = new Set(trechos.flatMap(t => [t.de, t.para]).filter(Boolean));
-  const pontos = Object.values(rotas.pontos).filter(p => usados.has(p.id) || (!nomeJogador || (!p.somente_trajeto && meus(p.local_id))));
+  // Um ponto do caminho de outro personagem nunca aparece para quem não passou por ele.
+  const alheios = new Set(rotas.trechos.flatMap(t => [t.de, t.para]).filter(id => id && !usados.has(id)));
+  const pontos = Object.values(rotas.pontos).filter(p => usados.has(p.id) || (!nomeJogador || (!p.somente_trajeto && !alheios.has(p.id) && meus(p.local_id))));
   // Cenário (copas, colinas, cercas, fazendas ao longe) é público, mas o personagem só recebe o que chegou a ver.
   const doCenario = x => x.cenario || !x.local_id;
   const candidatas = {
@@ -112,13 +114,14 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
 // "sabe" é o retrato de cada ficha no capítulo (vale o do capítulo mais recente até o gravado); "jornada" é o
 // fim do último capítulo gravado: estado do grupo, pontas soltas e o gancho para a próxima.
 async function lerAlmanaque(raiz, ate) {
-  const almanaque = {pistas:[], escritos:[], missoes:new Map(), sabe:new Map(), nomes:new Map(), revelados:new Map(), jornada:null,
+  const almanaque = {lugares:new Map(), pistas:[], escritos:[], missoes:new Map(), sabe:new Map(), nomes:new Map(), revelados:new Map(), jornada:null,
     cenas:[], citacoes:[], perspectivas:new Map(), particulares:new Set()};
   for (let cap = 1; cap <= ate; cap++) {
     let arquivo;
     try { arquivo = JSON.parse(await readFile(join(raiz, 'campanha/cartografia/almanaque/cap'+String(cap).padStart(2, '0')+'.json'), 'utf8')); }
     catch (erro) { if (erro.code === 'ENOENT') continue; throw erro; }
     if (arquivo.particular) almanaque.particulares.add(cap);
+    for (const [id, lugar] of Object.entries(arquivo.lugares ?? {})) almanaque.lugares.set(cap+':'+id, lugar);
     for (const [titulo, regra] of Object.entries(arquivo.perspectivas ?? {}))
       almanaque.perspectivas.set(cap+'|'+norm(titulo), regra);
     almanaque.pistas.push(...(arquivo.pistas ?? []));
@@ -173,6 +176,65 @@ function segmentos(d, ate, almanaque) {
       .map(nome => almanaque.nomes.get(norm(nome)) ?? nome),
     desfecho:doMundo(s.desfecho)
   }));
+}
+
+// As cenas que um personagem viveu parado em cada ponto: da chegada até a partida seguinte. Cena no meio do caminho não
+// pertence a ponto nenhum; na mesma hora de uma chegada, vale o ponto a que se chegou.
+function cenasDosPontos(rotas, jogador) {
+  const base = primeiroDia(rotas.trechos), minutos = m => minutosDesde(base, m), cenas = new Map();
+  const meus = rotas.trechos.filter(t => t.personagens.includes(jogador.id))
+    .map(t => ({...t, saida:minutos(t.inicio.momento), chegada:minutos(t.fim.momento)})).sort((a, b) => a.saida - b.saida || a.chegada - b.chegada);
+  const paradas = meus.map((t, i) => ({ponto:t.para ?? t.de, de:t.chegada, ate:meus[i + 1]?.saida ?? Infinity}));
+  if (meus[0]?.de) paradas.unshift({ponto:meus[0].de, de:-Infinity, ate:meus[0].saida});
+  for (const e of rotas.eventos) {
+    const estava = e.regra?.testemunhas ? e.regra.testemunhas.includes(jogador.titulo) : norm(e.envolvidos).includes(norm(jogador.titulo));
+    if (!estava) continue;
+    const quando = minutos({dia:e.dia, mes:e.mes, ano:e.ano, hora:e.hora+':'+(e.minuto || 0)});
+    const parada = paradas.filter(p => p.ponto && p.de <= quando && quando <= p.ate).at(-1);
+    if (!parada) continue;
+    const comum = e.regra?.reservado_a && !e.regra.reservado_a.includes(jogador.titulo);
+    cenas.set(parada.ponto, [...(cenas.get(parada.ponto) ?? []), {episodio:e.episodio, ordem:e.ordem, data:e.data_texto ?? `${e.dia} de ${e.mes} de ${e.ano}`,
+      horario:e.horario_texto ?? `${e.hora}h${String(e.minuto || 0).padStart(2, '0')}m`, local:e.local ?? null, tipo:'Aparição', certeza:'Confirmado',
+      descricao:doMundo(comum ? e.regra.resumo_comum : e.resumo)}]);
+  }
+  return cenas;
+}
+
+// Todo ponto do mapa tem o seu lugar no diário. Se o ponto é o próprio lugar de uma ficha (lugares: {id: true}, ou o mesmo
+// nome), abre essa ficha; {id: {resumo, interno}} também a abre, com a descrição e, se interno, dentro do lugar a que ela pertence. Sem ficha
+// própria, ganha um lugar só dele, dentro do lugar maior (pertence_a). Quem passou por um ponto conhece o lugar maior,
+// mesmo que a ficha dele tenha só horários aproximados.
+function darLugarAosPontos(destino, almanaque, fichas, cenas) {
+  const registros = new Map(destino.registros.map(r => [r.id, r])), preenchidas = new Set();
+  const garantir = ficha => {
+    if (!ficha || registros.has(ficha.id)) return;
+    const novo = {id:ficha.id, categoria:'local', nome:ficha.nome, ...(ficha.retrato ? {resumo:ficha.retrato} : {}), historico:[]};
+    registros.set(novo.id, novo); destino.registros.push(novo);
+  };
+  const porTitulo = new Map([...fichas.values()].map(f => [norm(f.titulo), f]));
+  for (const p of destino.mapa?.pontos ?? []) {
+    const maior = fichas.get(p.registro_id), lugar = almanaque.lugares.get(p.id);
+    garantir(maior);
+    const vividas = (cenas.get(p.id) ?? []).map(({ordem, ...c}) => c);
+    if (maior && (lugar === true || typeof lugar === 'object' || norm(p.nome) === norm(maior.nome))) {
+      const ficha = registros.get(maior.id), dono = lugar?.interno && porTitulo.get(norm(maior.pertence_a));
+      // Pontos que dividem a mesma ficha somam as cenas de todos, sem repetir.
+      if (!ficha.historico.length || preenchidas.has(ficha.id)) {
+        preenchidas.add(ficha.id);
+        const ja = new Set(ficha.historico.map(h => JSON.stringify(h)));
+        ficha.historico = [...ficha.historico, ...vividas.filter(h => !ja.has(JSON.stringify(h)))];
+      }
+      const descricao = doMundo(lugar?.resumo);
+      if (!ficha.resumo && descricao) ficha.resumo = descricao;
+      if (dono && dono.id !== maior.id) { garantir(dono); ficha.pertence_a = p.pertence_a = dono.id; }
+      continue;
+    }
+    const id = 'ponto:'+p.id;
+    destino.registros.push({id, categoria:'local', nome:p.nome, ...(maior ? {pertence_a:maior.id} : {}),
+      ...(typeof lugar === 'string' && doMundo(lugar) ? {resumo:doMundo(lugar)} : {}), historico:vividas});
+    p.registro_id = id;
+    if (maior) p.pertence_a = maior.id;
+  }
 }
 
 // Números da jornada de um herói até o capítulo: caminho a pé, dias de estrada, lugares, combates e capítulos.
@@ -395,10 +457,27 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   const rotas = await lerRotas(raiz, ateEpisodio);
   for (const e of rotas.eventos) e.regra = perspectiva(e.episodio, e.titulo);
   const mapaMestre = montarMapa(rotas, jogadores);
+  const pais = new Map((await lerPasta(raiz, 'Locais')).map(d => [d.id, String(d.dados_categoria?.atlas?.pertence_a?.texto ?? '').trim().replace(/\.$/, '')]));
+  const fichasDeLugar = new Map(mestre.filter(r => r.categoria === 'local').map(r => [r.id, {id:r.id, titulo:r.nome, pertence_a:pais.get(r.id) ?? '', nome:r.conhecido_como ?? r.nome,
+    retrato:almanaque.particulares.has(ateEpisodio) ? '' : doMundo(almanaque.sabe.get(norm(r.nome)))}]));
+  const todas = new Map();
   personagens.forEach(p => {
-    const ids = new Set(p.registros.map(r => r.id));
+    const andou = rotas.trechos.filter(t => t.personagens.includes(p.id)).flatMap(t => [t.de, t.para]).map(id => rotas.pontos[id]?.local_id);
+    const ids = new Set([...p.registros.map(r => r.id), ...andou]);
     p.mapa = montarMapa(rotas, jogadores, ids, p.id);
+    const cenas = cenasDosPontos(rotas, jogadores.find(j => j.id === p.id));
+    for (const [ponto, lista] of cenas) {
+      const juntas = todas.get(ponto) ?? new Map();
+      lista.forEach(c => juntas.set(c.episodio+'|'+c.ordem, c));
+      todas.set(ponto, juntas);
+    }
+    darLugarAosPontos(p, almanaque, fichasDeLugar, cenas);
+    p.registros.sort(ordem);
   });
+  const doMestre = {registros:mestre, mapa:mapaMestre};
+  darLugarAosPontos(doMestre, almanaque, fichasDeLugar, new Map([...todas].map(([ponto, lista]) =>
+    [ponto, [...lista.values()].sort((a, b) => a.episodio - b.episodio || a.ordem - b.ordem)])));
+  mestre.sort(ordem);
   // O fim da jornada vai ao mestre e a quem esteve no último capítulo gravado.
   const noUltimo = new Set(noEvento.filter(ev => eventos.some(e => chave(e.historico[0].revelacao) === ev.chave
     && e.historico[0].revelacao.episodio === ateEpisodio)).flatMap(ev => ev.quem));

@@ -39,10 +39,11 @@ async function montar() {
 
 test('o mestre vê tudo até o episódio e cada personagem só o que presenciou',async()=>{
   const r = await projetarRegistros(await montar(), {ateEpisodio:1});
-  assert.deepEqual(r.mestre.map(x=>x.nome).sort(), ['Espada','Rei Secreto','Velha Vendedora']);
+  const fichas = lista => lista.filter(x=>!x.id.startsWith('ponto:')).map(x=>x.nome).sort();
+  assert.deepEqual(fichas(r.mestre), ['Espada','Rei Secreto','Velha Vendedora']);
   const ana = r.personagens.find(p=>p.id==='pj_a'), beto = r.personagens.find(p=>p.id==='pj_b');
-  assert.deepEqual(ana.registros.map(x=>x.nome).sort(), ['Espada','Velha Vendedora']);
-  assert.deepEqual(beto.registros.map(x=>x.nome), ['Rei Secreto']);
+  assert.deepEqual(fichas(ana.registros), ['Espada','Velha Vendedora']);
+  assert.deepEqual(fichas(beto.registros), ['Rei Secreto']);
 });
 
 test('o jogador não recebe a visão geral, o estado nem entradas de episódios posteriores',async()=>{
@@ -221,7 +222,7 @@ test('duas cenas na mesma hora não compartilham fichas nem relatos reservados',
     perspectivas:{'Cena um':{reservado_a:['Beto Beta'],resumo_comum:'Uma despedida',titulo_comum:'Na praça'}}}));
   const dados = await projetarRegistros(raiz);
   const [ana,beto] = ['pj_a','pj_b'].map(id => dados.personagens.find(p => p.id === id));
-  assert.deepEqual(beto.registros.map(r => r.id),['n2']);
+  assert.deepEqual(beto.registros.map(r => r.id).filter(id => !id.startsWith('ponto:')),['n2']);
   assert.ok(!JSON.stringify(ana).includes('Segredo'));
   assert.ok(!JSON.stringify(ana).includes('Confidência'));
   assert.ok(!JSON.stringify(dados.mestre).includes('Visão do mestre de'), 'o estado global pode conter acontecimentos posteriores');
@@ -229,4 +230,56 @@ test('duas cenas na mesma hora não compartilham fichas nem relatos reservados',
   assert.equal(ana.mapa.eventos[0].titulo,'Na praça');
   assert.equal(dados.mapa.eventos[0].titulo,'Cena um');
   assert.equal(dados.mapa.eventos[0].resumo,'r');
+});
+
+test('todo pino abre um lugar para quem passou por ele, só com o que a pessoa viveu ali', async () => {
+  const raiz = await montar();
+  const emIntervalo = historico(1, 8, 'Segredo do vale');
+  emIntervalo.revelacao.horario = {texto:'08h00m a 09h30m', hora:8};
+  const escrever = (nome, dados) => writeFile(join(raiz, 'campanha', nome), JSON.stringify(dados));
+  await escrever('cronologia/arquivos-json/Locais/v.json', dossie('v', 'Vale Verde', [emIntervalo]));
+  await escrever('cronologia/arquivos-json/Locais/m.json', dossie('m', 'Moinho', [emIntervalo]));
+  await escrever('cronologia/arquivos-json/Locais/c.json', {...dossie('c', 'Cais', [emIntervalo]), dados_categoria:{atlas:{pertence_a:{texto:'Vale Verde.'}}}});
+  const rota = join(raiz, 'campanha/cartografia/rotas');
+  const momento = hora => ({dia:1, mes:'Tarsakh', ano:1, hora});
+  const trecho = (id, personagens, de, para, h0, h1) => ({id, personagens, de, para, inicio:{momento:momento(h0)}, fim:{momento:momento(h1)},
+    caminho:[[0,0],[0.001,0]], distancia:{valor:300, unidade:'pes', qualidade:'citada'}, ritmo:'normal', modo:'a_pe', tipo_via:'estrada', terreno:'x', fonte:'x'});
+  const ponto = (nome, local_id) => ({nome, local_id, ponto:[0,0], qualidade:'citada', base:'b'});
+  await writeFile(join(rota, 'ep01.json'), JSON.stringify({cartografia:{areas:[], arvores:[]},
+    pontos:{ponte:ponto('Ponte', 'v'), moenda:ponto('Moenda', 'm'), gruta:ponto('Gruta', 'v'), cais:ponto('Beira do rio', 'c'), cais2:ponto('Outra beira', 'c')},
+    trechos:[trecho('t1', ['pj_a', 'pj_b'], null, 'ponte', '07:00', '07:30'), trecho('t2', ['pj_a', 'pj_b'], 'ponte', 'moenda', '08:30', '08:40'),
+      trecho('t3', ['pj_b'], 'moenda', 'gruta', '09:00', '09:10'),
+      trecho('t4', ['pj_a'], 'moenda', 'cais', '10:00', '10:10'), trecho('t5', ['pj_a'], 'cais', 'cais2', '11:00', '11:10')]}));
+  const cena = (ordem, titulo, hora, minuto, envolvidos) => ({ordem, titulo, dia:1, mes:'Tarsakh', ano:1, hora, minuto, envolvidos, local:'x', resumo:titulo});
+  await writeFile(join(rota, 'ep01-eventos.json'), JSON.stringify({eventos:[cena(1, 'Na ponte', 8, 0, 'Ana Alfa, Beto Beta'), cena(2, 'Só Beto na ponte', 8, 10, 'Beto Beta'),
+    cena(3, 'No caminho', 8, 35, 'Ana Alfa, Beto Beta'), cena(4, 'Na moenda', 8, 40, 'Ana Alfa'), cena(5, 'Na gruta', 9, 20, 'Beto Beta'),
+    cena(6, 'No cais', 10, 30, 'Ana Alfa'), cena(7, 'Na outra beira', 11, 30, 'Ana Alfa')]}));
+  await mkdir(join(raiz, 'campanha/cartografia/almanaque'), {recursive:true});
+  await writeFile(join(raiz, 'campanha/cartografia/almanaque/cap01.json'), JSON.stringify({capitulo:1, lugares:{ponte:'Ponte de tábuas.', moenda:true, cais:{interno:true, resumo:'Cais de pedra.'}, cais2:{interno:true}}}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const [ana, beto] = ['pj_a', 'pj_b'].map(id => r.personagens.find(p => p.id === id));
+  for (const visao of [ana, beto, {registros:r.mestre, mapa:r.mapa}]) {
+    const ids = new Set(visao.registros.map(x => x.id));
+    assert.ok(visao.mapa.pontos.length && visao.mapa.pontos.every(p => ids.has(p.registro_id)), 'nenhum pino abre vazio');
+    assert.equal(ids.size, visao.registros.length, 'nenhuma ficha repetida');
+  }
+  const aberto = (visao, nome) => visao.registros.find(x => x.id === visao.mapa.pontos.find(p => p.nome === nome)?.registro_id);
+  const cenas = ficha => ficha.historico.map(h => h.descricao);
+  assert.equal(aberto(ana, 'Ponte').nome, 'Ponte');
+  assert.equal(aberto(ana, 'Ponte').pertence_a, 'v');
+  assert.equal(aberto(ana, 'Ponte').resumo, 'Ponte de tábuas.');
+  assert.deepEqual(cenas(aberto(ana, 'Ponte')), ['Na ponte']);
+  assert.deepEqual(cenas(aberto(beto, 'Ponte')), ['Na ponte', 'Só Beto na ponte']);
+  assert.equal(aberto(ana, 'Moenda').id, 'm', 'o pino que já é o lugar de uma ficha abre a própria ficha');
+  assert.deepEqual(cenas(aberto(ana, 'Moenda')), ['Na moenda']);
+  assert.deepEqual(cenas(aberto(beto, 'Gruta')), ['Na gruta']);
+  assert.equal(aberto(ana, 'Moenda').pertence_a, undefined, 'lugar principal não fica dentro de outro');
+  assert.equal(aberto(ana, 'Beira do rio').id, 'c');
+  assert.equal(aberto(ana, 'Beira do rio').pertence_a, 'v', 'o lugar interno fica dentro do lugar a que a ficha pertence');
+  assert.equal(aberto(ana, 'Beira do rio').resumo, 'Cais de pedra.');
+  assert.equal(aberto(ana, 'Outra beira').id, 'c');
+  assert.deepEqual(cenas(aberto(ana, 'Outra beira')), ['No cais', 'Na outra beira'], 'pontos que dividem a ficha somam as cenas');
+  assert.equal(aberto(beto, 'Beira do rio'), undefined);
+  assert.equal(aberto(ana, 'Gruta'), undefined, 'o ponto só do caminho de outro não aparece');
+  assert.ok(!JSON.stringify(r.personagens).includes('Segredo do vale'), 'a anotação com hora aproximada não vaza pelo pino');
 });
