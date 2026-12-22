@@ -32,7 +32,10 @@ const primeiroDia = trechos => trechos.map(t => t.inicio.momento).reduce((a, b) 
 // Lê as rotas dos episódios até o limite. Cada arquivo epNN.json traz pontos, trechos e cartografia;
 // epNN-eventos.json traz os eventos da cronologia com dia e hora.
 async function lerRotas(raiz, ate) {
-  const rotas = {visao_pes:700, pontos:{}, areas:[], linhas:[], arvores:[], trechos:[], eventos:[]};
+  const rotas = {visao_pes:700, pontos:{}, areas:[], linhas:[], arvores:[], trechos:[], eventos:[], cores:{}};
+  // Cor fixa de cada personagem, pelo nome da ficha; quem não tiver cor recebe uma da paleta.
+  try { rotas.cores = JSON.parse(await readFile(join(raiz, 'campanha/cartografia/cores.json'), 'utf8')).personagens ?? {}; }
+  catch (erro) { if (erro.code !== 'ENOENT') throw erro; }
   for (let ep = 1; ep <= ate; ep++) {
     const nome = String(ep).padStart(2, '0');
     const pasta = join(raiz, 'campanha/cartografia/rotas');
@@ -92,7 +95,7 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
     inicio:Math.min(...horas), fim:Math.max(...horas),
     dia:base ? {dia:base.dia, mes:base.mes, ano:base.ano} : null,
     personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
-      .map((p, i) => [p.id, {nome:p.titulo, cor:cores[i % cores.length]}])),
+      .map((p, i) => [p.id, {nome:p.titulo, cor:rotas.cores?.[p.titulo] ?? cores[i % cores.length]}])),
     pontos:pontos.map(({id, nome, local_id, ponto, qualidade}) => ({id, nome, registro_id:local_id, ponto, qualidade})),
     visao_pes:rotas.visao_pes,
     areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade})),

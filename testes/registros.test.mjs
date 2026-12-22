@@ -283,3 +283,12 @@ test('todo pino abre um lugar para quem passou por ele, só com o que a pessoa v
   assert.equal(aberto(ana, 'Gruta'), undefined, 'o ponto só do caminho de outro não aparece');
   assert.ok(!JSON.stringify(r.personagens).includes('Segredo do vale'), 'a anotação com hora aproximada não vaza pelo pino');
 });
+
+test('cada personagem usa a cor fixa da campanha, e quem não tem cor recebe uma da paleta',async()=>{
+  const raiz = await montar();
+  await writeFile(join(raiz, 'campanha/cartografia/cores.json'), JSON.stringify({personagens:{'Beto Beta':'#123456'}}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  assert.equal(r.mapa.personagens.pj_b.cor, '#123456');
+  assert.match(r.mapa.personagens.pj_a.cor, /^#[0-9a-f]{6}$/);
+  assert.notEqual(r.mapa.personagens.pj_a.cor, '#123456');
+});
