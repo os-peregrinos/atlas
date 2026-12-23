@@ -73,7 +73,7 @@ test('observadores indicados por nome veem o diário sem virar donos da ficha e 
   const fichas = [{type:'character', name:'Fulana Fictícia', testUserPermission:u=>u.id==='u1'}, {type:'character', name:'Sem Dono', testUserPermission:()=>false}];
   const diarios = [];
   globalThis.game = {user:{isGM:true}, users:usuarios, actors:fichas, journal:{contents:diarios}};
-  globalThis.foundry = {documents:{JournalEntry:{create:async ({name,ownership,flags})=>{ diarios.push({name,ownership,getFlag:(_,c)=>flags.atlas[c],update:async()=>{},delete:async()=>{}}); }}}};
+  globalThis.foundry = {documents:{JournalEntry:{create:async ({name,ownership,flags})=>{ const d={name,ownership,getFlag:(_,c)=>flags.atlas[c],update:async()=>{},delete:async()=>{}}; diarios.push(d); return d; }}}};
   const dados = observadores => ({versao:1, ate_episodio:1, mestre:[], personagens:[
     {id:'pj_a', nome:'Fulana Fictícia', registros:[]}, {id:'pj_b', nome:'Sem Dono', registros:[], observadores}]});
   const resumo = await sincronizarRegistros(dados(['Beto Teste']));
@@ -291,4 +291,20 @@ test('cada personagem usa a cor fixa da campanha, e quem não tem cor recebe uma
   assert.equal(r.mapa.personagens.pj_b.cor, '#123456');
   assert.match(r.mapa.personagens.pj_a.cor, /^#[0-9a-f]{6}$/);
   assert.notEqual(r.mapa.personagens.pj_a.cor, '#123456');
+});
+
+test('o mapa de cada diário é gravado em partes, uma camada por vez, e chega inteiro',async()=>{
+  const {sincronizarRegistros, partesDoMapa} = await import('../atlas/registros.js');
+  const mapa = {unidade:'pes_e_milhas', inicio:0, fim:10, pontos:[{id:'p'}], areas:[{id:'a'}], linhas:[], arvores:[{ponto:[0,0]}], trechos:[], eventos:[]};
+  const partes = partesDoMapa(mapa);
+  assert.ok(partes.every(p => Object.values(p).filter(v => Array.isArray(v) && v.length).length <= 1));
+  const juntar = (alvo, fonte) => { for (const [k, v] of Object.entries(fonte)) alvo[k] = v && typeof v === 'object' && !Array.isArray(v) && alvo[k] && typeof alvo[k] === 'object' ? juntar(alvo[k], v) : v; return alvo; };
+  const enviados = [];
+  const guardado = {};
+  const diario = {ownership:{default:0}, getFlag:()=>guardado.registros ?? {id:'mestre'},
+    update:async u=>{ enviados.push(JSON.stringify(u).length); juntar(guardado, u.flags.atlas); }};
+  globalThis.game = {user:{isGM:true}, users:[], actors:[], journal:{contents:[diario]}};
+  await sincronizarRegistros({versao:1, ate_episodio:1, mestre:[], mapa, personagens:[]});
+  assert.deepEqual(guardado.registros.mapa, mapa);
+  assert.equal(enviados.length, 1 + partes.length);
 });

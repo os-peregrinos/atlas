@@ -37,6 +37,13 @@ export function consultarRegistros() {
     .map(d => ({diario:d.id, ...structuredClone(d.getFlag('atlas', chave))}));
 }
 
+// Divide o mapa em pedaços: primeiro os campos pequenos, depois cada camada sozinha.
+export function partesDoMapa(mapa) {
+  const grandes = Object.keys(mapa).filter(k => Array.isArray(mapa[k]));
+  const pequenos = Object.fromEntries(Object.entries(mapa).filter(([k]) => !grandes.includes(k)));
+  return [{...pequenos, ...Object.fromEntries(grandes.map(k => [k, []]))}, ...grandes.map(k => ({[k]:mapa[k]}))];
+}
+
 export async function sincronizarRegistros(dados) {
   if (!game.user.isGM) throw Error('Só o mestre sincroniza os registros.');
   validar(dados);
@@ -62,16 +69,21 @@ export async function sincronizarRegistros(dados) {
   for (const alvo of alvos) {
     const {ownership, donos, nome, ...valor} = alvo;
     const diario = atuais.find(d => d.getFlag('atlas', chave).id === alvo.id);
-    const conteudo = {...valor, nome:alvo.personagem ?? 'Mestre'};
+    // O mapa segue em partes, uma por camada: uma mensagem grande demais derruba a conexão com o servidor e a gravação
+    // nunca é confirmada. Antes, o diário recebe o resto com o mapa vazio, para não misturar camadas velhas e novas.
+    const {mapa, ...resto} = valor;
+    const conteudo = {...resto, mapa:null, nome:alvo.personagem ?? 'Mestre'};
+    let doc = diario;
     if (diario) {
       const antigos = Object.keys(diario.ownership).filter(id => id !== 'default' && !(id in ownership));
       await diario.update({name:nome, ownership:{...ownership, ...Object.fromEntries(antigos.map(id => ['-='+id, null]))},
         flags:{atlas:{[chave]:conteudo}}});
       resumo.atualizados++;
     } else {
-      await foundry.documents.JournalEntry.create({name:nome, ownership, flags:{atlas:{[chave]:conteudo}}});
+      doc = await foundry.documents.JournalEntry.create({name:nome, ownership, flags:{atlas:{[chave]:conteudo}}});
       resumo.criados++;
     }
+    if (mapa) for (const parte of partesDoMapa(mapa)) await doc.update({flags:{atlas:{[chave]:{mapa:parte}}}});
     resumo.personagens.push({nome:alvo.personagem ?? 'Mestre', donos, registros:alvo.registros.length});
   }
   for (const diario of atuais) {
