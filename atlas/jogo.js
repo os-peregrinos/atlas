@@ -90,7 +90,7 @@ export function cartaoDoChat({icone, rotulo, titulo, linhas = [], rodape = ''}) 
   // A tinta vai também no próprio elemento: o tema escuro do chat clareia o texto, e o pergaminho é claro.
   return '<div class="atlas-cartao" style="color:#2b2117">'
     + '<header style="color:#5a4526"><i class="fa-solid ' + escapar(icone) + '" style="color:#7a2e22"></i><span style="color:#5a4526">' + escapar(rotulo) + '</span></header>'
-    + '<h3 style="color:#10282f">' + escapar(titulo) + '</h3>'
+    + '<h3 style="color:#2a1d13">' + escapar(titulo) + '</h3>'
     + linhas.filter(Boolean).map(l => '<p style="color:#2b2117">' + escapar(l) + '</p>').join('')
     + (rodape ? '<footer style="color:#5a4526">' + escapar(rodape) + '</footer>' : '')
     + '</div>';

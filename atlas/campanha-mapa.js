@@ -1,9 +1,15 @@
 import { atualizarFeicoes } from './camadas.js';
 import { pinosDosPersonagens, morreuAte, centroDoGrupo } from './pinos.js';
-import { controleDeTempo, periodoDoDia, escuridao } from './tempo.js';
+import { controleDeTempo, periodoDoDia, escuridao, posicaoNoMostrador } from './tempo.js';
 import { linhaDoTempo } from './linha-do-tempo.js';
-// Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
-// fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
+import { marcosDaJornada, cruzados, capituloEm } from './descobertas.js';
+import { montarCodice, normalizar } from './codice.js';
+import { capituloVivido, descobertasAte } from './heroi.js';
+import { romano } from './dom.js';
+// Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem, pinos que se movem
+// pela barra do tempo e pontos clicáveis que abrem o registro do local. A HUD é a de um jogo: retratos do grupo à
+// esquerda, o acontecimento da hora num estandarte no alto, a barra do tempo presa embaixo com o mostrador do dia, avisos
+// de descoberta e a crônica de cada capítulo.
 import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
 import { dataNoTempo } from './harptos.js';
 import { feicoesDaCampanha, itensDoMapa } from './arte.js';
@@ -21,7 +27,7 @@ const criar = (etiqueta, classe, texto) => {
 };
 const rotuloQualidade = {citada: 'distância conhecida', mapa_oficial: 'distância conhecida', estimativa_de_mesa: 'distância aproximada', ilustrativa: 'ilustrativo'};
 
-export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
+export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false, retratoDe=null}) {
   const quadro = raiz.querySelector('.quadro');
   const barra = criar('div', 'linha-tempo');
   barra.hidden = true;
@@ -30,47 +36,76 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   // A régua nativa guarda o valor e serve aos leitores de tela; a pessoa usa a linha do tempo em duas faixas.
   regua.classList.add('regua-oculta');
   regua.tabIndex = -1;
-  // Ampulheta: período do dia e hora em destaque, controles juntos, linha do tempo e fichas dos personagens.
   const icone = classe => { const i = criar('i', 'fa-solid '+classe); i.setAttribute('aria-hidden','true'); return i; };
   const botaoDe = (classe, titulo, ic) => { const b = criar('button', 'salto ' + classe); b.type = 'button'; b.title = titulo; b.setAttribute('aria-label', titulo); b.append(icone(ic)); return b; };
-  const ceu = criar('span', 'ceu');
+  // Comandos da barra: ícone e nome curto, para se saber o que cada um faz sem passar o mouse.
+  const rotular = (b, ic, nome) => { b.classList.add('comando'); b.replaceChildren(icone(ic), criar('span', 'nome-comando', nome)); return b; };
+  const comando = (classe, nome, titulo, ic) => rotular(botaoDe(classe, titulo, ic), ic, nome);
+  // Mostrador do dia: o sol ou a lua corre o círculo, com o dia em cima e a noite embaixo.
+  const mostrador = criar('div', 'mostrador');
+  mostrador.setAttribute('aria-hidden', 'true');
+  mostrador.innerHTML = '<svg viewBox="0 0 80 80"><circle class="aro" cx="40" cy="40" r="37"/><path class="metade-dia" d="M3 40a37 37 0 0 1 74 0z"/>'
+    + '<path class="metade-noite" d="M3 40a37 37 0 0 0 74 0z"/><line class="horizonte" x1="3" y1="40" x2="77" y2="40"/>'
+    + '<line class="ponteiro" x1="40" y1="40" x2="40" y2="70"/><circle class="astro" cx="40" cy="70" r="7"/><circle class="eixo" cx="40" cy="40" r="2.5"/></svg>';
+  const [ponteiro, astro] = ['.ponteiro', '.astro'].map(seletor => mostrador.querySelector(seletor));
   const quando = criar('div', 'quando');
-  const horaGrande = criar('b', 'hora-grande'), diaPequeno = criar('small', 'dia-pequeno');
-  quando.append(horaGrande, diaPequeno);
-  const anterior = botaoDe('', 'Acontecimento anterior', 'fa-backward-step');
-  const seguinte = botaoDe('', 'Próximo acontecimento', 'fa-forward-step');
-  controle.jogar.replaceChildren(icone('fa-play'));
+  const horaGrande = criar('b', 'hora-grande'), diaPequeno = criar('small', 'dia-pequeno'), capituloNo = criar('small', 'capitulo-agora');
+  quando.append(horaGrande, diaPequeno, capituloNo);
+  const relogio = criar('div', 'relogio-jornada');
+  relogio.append(mostrador, quando);
+  const anterior = botaoDe('', 'Acontecimento anterior', 'fa-chevron-left');
+  const seguinte = botaoDe('', 'Próximo acontecimento', 'fa-chevron-right');
   const ritmos = [1, 4, 10, 30];
   let ritmo = 1;
-  const velocidade = criar('button', 'salto velocidade'); velocidade.type = 'button';
+  const velocidade = comando('velocidade', '×1', 'Velocidade', 'fa-gauge-high');
   const porSegundo = minutos => minutos < 60 ? Math.round(minutos) + ' min' : String(Math.round(minutos / 6) / 10).replace('.', ',') + ' h';
   const mudarRitmo = n => {
-    ritmo = n; controle.definirRitmo(ritmos[ritmo]); velocidade.textContent = '×' + ritmos[ritmo];
+    ritmo = n; controle.definirRitmo(ritmos[ritmo]); velocidade.querySelector('.nome-comando').textContent = '×' + ritmos[ritmo];
     velocidade.title = 'Velocidade: cerca de ' + porSegundo(ritmos[ritmo] * 1000 / 110) + ' por segundo';
   };
   velocidade.onclick = () => mudarRitmo((ritmo + 1) % ritmos.length);
   mudarRitmo(1);
-  // Reproduzir o dia escolhido na linha do tempo, da primeira à última coisa que acontece nele.
-  const tocarDia = botaoDe('tocar-dia', 'Reproduzir este dia do começo ao fim', 'fa-calendar-day');
-  tocarDia.onclick = () => { const d = linha.dia(); if (d) controle.tocar({de:d.de, ate:d.ate}); };
-  // A câmera acompanha os personagens visíveis enquanto o tempo anda; arrastar o mapa desliga.
-  const seguir = botaoDe('alternar seguir', 'A câmera acompanha os personagens', 'fa-video');
+  // Reviver o dia escolhido na linha do tempo, da primeira à última coisa que acontece nele.
+  const reviver = d => { if (d) controle.tocar({de:d.de, ate:d.ate}); };
+  const tocarDia = comando('tocar-dia', 'Reviver dia', 'Reviver este dia do começo ao fim', 'fa-calendar-day');
+  tocarDia.onclick = () => reviver(linha.dia());
+  // A câmera acompanha o grupo (ou o personagem cujo retrato foi escolhido) enquanto o tempo anda; arrastar o mapa desliga.
+  const seguir = comando('alternar seguir', 'Seguir', 'A câmera acompanha o grupo', 'fa-video');
   seguir.setAttribute('aria-pressed', 'false');
-  seguir.onclick = () => definirSeguir(seguir.getAttribute('aria-pressed') !== 'true');
+  seguir.onclick = () => { alvoSeguido = null; definirSeguir(!seguindo() || alvoSeguido !== null); };
   // A luz da hora escurece o mapa à noite e na penumbra da alvorada e do crepúsculo.
-  const luz = botaoDe('alternar luz', 'Escurecer o mapa conforme a hora', 'fa-circle-half-stroke');
+  const luz = comando('alternar luz', 'Noite', 'Escurecer o mapa conforme a hora', 'fa-moon');
   luz.setAttribute('aria-pressed', 'true');
   luz.onclick = () => { luz.setAttribute('aria-pressed', String(luz.getAttribute('aria-pressed') !== 'true')); escurecer(); };
-  const topo = criar('div', 'ampulheta-topo');
-  const linha = linhaDoTempo({aoIr:(t, {suave}) => irPara(t, suave), aoParar:() => controle.parar()});
-  topo.append(controle.jogar, ceu, quando, velocidade, linha.botao, tocarDia, seguir, luz);
-  controle.raiz.replaceChildren(topo, linha.raiz, regua);
-  // O acontecimento da hora, num cartão com o anterior e o próximo dos lados.
-  const agora = criar('div', 'agora'), textoAgora = criar('p', 'texto-agora');
-  agora.append(anterior, textoAgora, seguinte);
-  const legenda = criar('div', 'legenda');
-  barra.append(agora, controle.raiz, legenda);
-  const mudarJogar = () => controle.jogar.replaceChildren(icone(controle.tocando() ? 'fa-pause' : 'fa-play'));
+  // A crônica do capítulo em que o tempo está.
+  const cronica = comando('abrir-cronica', 'Crônica', 'O que se viveu neste capítulo', 'fa-scroll');
+  cronica.onclick = () => abrirCronica(capituloEm(eventos, tempo));
+  // Névoa das terras não percorridas: só o mestre pode desligar.
+  const nevoa = comando('alternar nevoa', 'Névoa', 'Terras não percorridas: esconde o cenário que os personagens ainda não viram', 'fa-cloud');
+  nevoa.hidden = !mestre;
+  nevoa.onclick = () => { semNevoa = !semNevoa; nevoa.setAttribute('aria-pressed', String(!semNevoa)); aplicarCenario(true); };
+  const linha = linhaDoTempo({aoIr:(t, {suave}) => irPara(t, suave), aoParar:() => controle.parar(), aoReviver:reviver});
+  rotular(linha.botao, 'fa-book-open', 'Almanaque');
+  rotular(controle.jogar, 'fa-play', 'Tocar');
+  const comandos = criar('div', 'comandos');
+  comandos.append(controle.jogar, linha.botao, seguir, luz, velocidade, tocarDia, cronica, nevoa);
+  controle.raiz.replaceChildren(relogio, linha.raiz, comandos, regua);
+  barra.append(controle.raiz);
+  // Estandarte: o acontecimento da hora, no alto do mapa, com o anterior e o próximo dos lados.
+  const estandarte = criar('div', 'estandarte'), textoAgora = criar('div', 'texto-agora');
+  estandarte.hidden = true;
+  estandarte.append(anterior, textoAgora, seguinte);
+  // Retratos do grupo, à esquerda: seguir, mostrar ou ocultar, memorial de quem caiu e o diário de descobertas.
+  const retratos = criar('div', 'retratos');
+  retratos.hidden = true;
+  const listaRetratos = criar('div', 'lista-retratos'), descobertasNo = criar('div', 'descobertas');
+  retratos.append(listaRetratos, descobertasNo);
+  // Avisos de descoberta e as cartas (crônica do capítulo, memorial) que se abrem sobre o mapa.
+  const avisos = criar('div', 'avisos');
+  avisos.setAttribute('aria-live', 'polite');
+  const carta = criar('div', 'carta-jornada');
+  carta.hidden = true;
+  const mudarJogar = () => { const sim = controle.tocando(); rotular(controle.jogar, sim ? 'fa-pause' : 'fa-play', sim ? 'Pausar' : 'Tocar'); };
   new MutationObserver(mudarJogar).observe(controle.jogar, {attributes:true, attributeFilter:['title']});
   const saltar = sentido => {
     const alvo = linha.vizinho(sentido, false);
@@ -105,9 +140,13 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     const ligada = luz.getAttribute('aria-pressed') === 'true' && Boolean(visao?.mapa);
     noite.style.opacity = ligada ? String(.5 * escuridao(tempo)) : '0';
   };
-  quadro.append(barra);
+  quadro.append(barra, estandarte, retratos, avisos, carta);
+  // A altura da barra presa embaixo vai para o quadro, para a escala, a legenda e os créditos ficarem acima dela.
+  const medirBarra = new ResizeObserver(() => quadro.style.setProperty('--altura-barra', (barra.hidden ? 0 : barra.offsetHeight) + 'px'));
+  medirBarra.observe(barra);
   (mapa.getCanvasContainer?.() ?? quadro).append(noite);
   const popup = criar('div', 'ficha-info'); popup.hidden = true; quadro.append(popup);
+  const dicaMapa = criar('div', 'dica-mapa'); dicaMapa.hidden = true; dicaMapa.setAttribute('aria-hidden', 'true'); quadro.append(dicaMapa);
   // Legenda visual: um quadro com a arte de cada coisa que o mapa desenha.
   const botaoLegenda = criar('button', 'botao-legenda'); botaoLegenda.type = 'button';
   botaoLegenda.innerHTML = icones.legenda; botaoLegenda.append(criar('span', '', 'Legenda'));
@@ -144,6 +183,9 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   // eventos em ordem de minuto; trechosDe: os trechos de cada personagem, para o rastro curto; antes: o tempo anterior,
   // para saber quais acontecimentos o tempo acabou de cruzar.
   let eventos = [], trechosDe = new Map(), antes = null, pulso = 0, ultimaCamera = 0;
+  // codice: o diário de quem consulta, para a crônica e as descobertas; marcos: primeiras vezes, quedas e fins de capítulo;
+  // alvoSeguido: o personagem cujo retrato a câmera segue (nenhum: o grupo).
+  let codice = null, marcos = [], capituloVisto = null, alvoSeguido = null;
   const alvos = ['silhuetas-vila', 'terrenos-vila', 'clareiras-vila'];
   // O mestre abre com tudo à vista; a névoa das terras não percorridas é uma escolha dele.
   let pronto = false, todas = [], contagem = -1, pendente = null, semNevoa = !!mestre;
@@ -153,8 +195,16 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     pronto = true;
     for (const camada of ['marcos', 'grupo-pontos', ...alvos]) {
       mapa.on('mouseenter', camada, () => { mapa.getCanvas().style.cursor = 'pointer'; });
-      mapa.on('mouseleave', camada, () => { mapa.getCanvas().style.cursor = ''; });
+      mapa.on('mouseleave', camada, () => { mapa.getCanvas().style.cursor = ''; dicaMapa.hidden = true; });
     }
+    // Sob o mouse, o nome do pino (de longe os pinos da campanha não mostram o nome) ou de quem está no grupo.
+    for (const camada of ['marcos', 'grupo-pontos']) mapa.on('mousemove', camada, evento => {
+      const p = evento.features?.[0]?.properties;
+      if (!p?.nome) return;
+      dicaMapa.textContent = p.nome;
+      dicaMapa.style.left = evento.point.x + 'px'; dicaMapa.style.top = evento.point.y + 'px';
+      dicaMapa.hidden = false;
+    });
     // Pino do grupo: abre em leque sob o mouse e fecha quando o mouse se afasta; aproximar o mapa abre todos.
     mapa.on('mousemove', 'grupo-pontos', evento => {
       const chave = evento.features?.[0]?.properties?.chave;
@@ -207,7 +257,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     } else todas = [];
     aplicarCenario(true);
     atualizarFeicoes(mapa, 'lugares', m ? colecao(m.pontos.map(p => ({type: 'Feature', geometry: {type: 'Point', coordinates: p.ponto},
-      properties: {local:false, id: p.id, nome: p.nome, registro_id: p.registro_id ?? null, qualidade: p.qualidade, base: p.base ?? ''}}))) : vazio);
+      properties: {local:false, campanha:true, id: p.id, nome: p.nome, registro_id: p.registro_id ?? null, qualidade: p.qualidade, base: p.base ?? ''}}))) : vazio);
   }
 
   function desenharTempo() {
@@ -216,10 +266,16 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     agendarCenario();
     const data = dataNoTempo(m.dia, tempo);
     const periodo = periodoDoDia(tempo);
-    ceu.replaceChildren(icone(periodo.icone)); ceu.title = periodo.nome;
-    ceu.dataset.periodo = periodo.nome;
+    const astroNo = posicaoNoMostrador(tempo), noturno = escuridao(tempo) >= .5;
+    ponteiro.setAttribute('x2', String(40 + astroNo.x * 30)); ponteiro.setAttribute('y2', String(40 + astroNo.y * 30));
+    astro.setAttribute('cx', String(40 + astroNo.x * 30)); astro.setAttribute('cy', String(40 + astroNo.y * 30));
+    mostrador.dataset.periodo = noturno ? 'noite' : 'dia';
+    relogio.title = periodo.nome;
     horaGrande.textContent = horaTexto(tempo);
     diaPequeno.textContent = periodo.nome + ' · ' + (data || 'data incerta');
+    const capitulo = capituloEm(eventos, tempo);
+    capituloNo.textContent = capitulo ? 'Capítulo ' + romano(capitulo) : '';
+    if (capitulo !== capituloVisto) { capituloVisto = capitulo; desenharDescobertas(); }
     linha.atualizar(tempo);
     escurecer();
     const ids = Object.keys(m.personagens);
@@ -250,26 +306,22 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     desenharPinos();
     desenharRastro();
     acompanhar();
-    // O pino do lugar de um acontecimento que o tempo acabou de cruzar pulsa por um instante.
+    // O pino do lugar de um acontecimento que o tempo acabou de cruzar pulsa por um instante; andando para a frente sem
+    // grandes saltos, a primeira vez num lugar e a queda de alguém viram avisos, e o fim de um capítulo abre a crônica.
     if (antes !== null && antes !== tempo) {
       const [de, ate] = antes < tempo ? [antes, tempo] : [tempo, antes];
-      const cruzados = eventos.filter(e => e.minuto > de && e.minuto <= ate);
-      if (cruzados.length && cruzados.length <= 3) pulsar(antes < tempo ? cruzados.at(-1) : cruzados[0]);
+      const cruzados_ = eventos.filter(e => e.minuto > de && e.minuto <= ate);
+      if (cruzados_.length && cruzados_.length <= 3) pulsar(antes < tempo ? cruzados_.at(-1) : cruzados_[0]);
+      if (tempo > antes && tempo - antes <= SALTO_DOS_AVISOS) anunciar(cruzados(marcos, antes, tempo));
     }
     antes = tempo;
-    // A ficha de quem já caiu leva a cruz enquanto a barra de tempo estiver depois da morte.
-    for (const botao of legenda.querySelectorAll('.ficha-pj')) {
-      const pj = m.personagens[botao.dataset.pj], morto = morreuAte(pj, tempo);
-      botao.classList.toggle('caido', morto);
-      botao.querySelector('.inicial').textContent = morto ? '✝' : pj.nome.trim()[0];
-      botao.title = (morto ? pj.nome + ' caiu em ' + pj.morte.local + ', ' + pj.morte.quando + '. ' : '') + 'Mostrar ou ocultar ' + pj.nome;
-    }
+    for (const item of listaRetratos.querySelectorAll('.retrato')) marcarRetrato(item);
     const ultimo = eventos.filter(e => e.minuto <= tempo + .01).pop();
     if (ultimo !== textoAgora.evento || !textoAgora.childNodes.length) {
       textoAgora.evento = ultimo;
       textoAgora.replaceChildren();
-      if (ultimo) textoAgora.append(icone('fa-bookmark'), criar('small', '', horaTexto(ultimo.minuto)), criar('b', '', ultimo.titulo));
-      else textoAgora.append(icone('fa-hourglass-start'), criar('span', '', 'A jornada ainda não começou.'));
+      if (ultimo) textoAgora.append(criar('b', '', ultimo.titulo), criar('small', '', horaTexto(ultimo.minuto) + (ultimo.local ? ' · ' + ultimo.local.split(',')[0] : '')));
+      else textoAgora.append(criar('b', '', 'A jornada ainda não começou'));
       textoAgora.title = ultimo?.resumo ?? '';
     }
     anterior.disabled = linha.vizinho(-1, false) === null;
@@ -318,7 +370,9 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   const ZOOM_AO_SEGUIR = 15.5;
   const seguindo = () => seguir.getAttribute('aria-pressed') === 'true';
   function definirSeguir(sim) {
-    seguir.setAttribute('aria-pressed', String(sim));
+    if (!sim) alvoSeguido = null;
+    seguir.setAttribute('aria-pressed', String(sim && alvoSeguido === null));
+    for (const item of listaRetratos.querySelectorAll('.retrato')) marcarRetrato(item);
     const opcoes = sim ? {around:'center'} : undefined;
     mapa.scrollZoom.disable(); mapa.scrollZoom.enable(opcoes);
     mapa.touchZoomRotate.disable(); mapa.touchZoomRotate.enable(opcoes); mapa.touchZoomRotate.disableRotation();
@@ -329,11 +383,14 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     const instante = performance.now();
     if (!agoraMesmo && instante - ultimaCamera < 350) return;
     ultimaCamera = instante;
-    const centro = centroDoGrupo(posicoes, visao?.mapa?.personagens, tempo);
+    const alvo = alvoSeguido && posicoes.has(alvoSeguido) ? new Map([[alvoSeguido, posicoes.get(alvoSeguido)]]) : posicoes;
+    const centro = centroDoGrupo(alvo, visao?.mapa?.personagens, tempo);
     if (!centro) return;
-    // O centro é o da parte do mapa que a barra do tempo não cobre.
-    const coberto = Math.max(0, quadro.getBoundingClientRect().bottom - barra.getBoundingClientRect().top);
-    mapa.easeTo({center:centro, offset:[0, -coberto / 2], ...(ligando ? {zoom:Math.max(mapa.getZoom(), ZOOM_AO_SEGUIR), duration:700} : {duration:300})});
+    // O centro é o da parte do mapa que a barra do tempo e os retratos não cobrem.
+    const caixa = quadro.getBoundingClientRect();
+    const embaixo = Math.max(0, caixa.bottom - barra.getBoundingClientRect().top);
+    const esquerda = retratos.hidden ? 0 : Math.max(0, retratos.getBoundingClientRect().right - caixa.left);
+    mapa.easeTo({center:centro, offset:[esquerda / 2, -embaixo / 2], ...(ligando ? {zoom:Math.max(mapa.getZoom(), ZOOM_AO_SEGUIR), duration:700} : {duration:300})});
   }
 
   function desenharPinos() {
@@ -342,28 +399,138 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       ? colecao(pinosDosPersonagens(posicoes, m.personagens, {minuto:tempo, zoom:mapa.getZoom(), raio, aberto})) : vazio);
   }
 
-  function legendar() {
-    legenda.replaceChildren();
+  // Retratos: o rosto da ficha (quando o Foundry o tem) com a moldura na cor do personagem. Clicar segue o personagem;
+  // o olho mostra ou oculta; depois da queda, o retrato fica em sépia e abre o memorial. O retrato não abre a ficha.
+  function retratar() {
+    listaRetratos.replaceChildren();
     const m = visao?.mapa;
     if (!m) return;
-    if (mestre) {
-      const nevoa = criar('button', 'camada' + (semNevoa ? ' apagado' : ''));
-      nevoa.append(icone(semNevoa ? 'fa-eye' : 'fa-eye-slash'));
-      nevoa.type = 'button';
-      nevoa.title = (semNevoa ? 'Tudo à vista' : 'Terras não percorridas') + ': esconde o cenário que os personagens ainda não viram (só o mestre pode desligar)';
-      nevoa.setAttribute('aria-label', nevoa.title);
-      nevoa.onclick = () => { semNevoa = !semNevoa; legendar(); aplicarCenario(true); };
-      legenda.append(nevoa);
-    }
     for (const [id, p] of Object.entries(m.personagens)) {
-      const botao = criar('button', 'ficha-pj' + (ocultos.has(id) ? ' apagado' : ''));
-      botao.append(criar('span', 'inicial', p.nome.trim()[0]), criar('span', '', p.nome.split(' ')[0]));
-      botao.dataset.pj = id;
-      botao.type = 'button'; botao.style.setProperty('--cor', p.cor);
-      botao.title = 'Mostrar ou ocultar ' + p.nome;
-      botao.onclick = () => { ocultos.has(id) ? ocultos.delete(id) : ocultos.add(id); legendar(); filtrarLinha(); desenharTempo(); };
-      legenda.append(botao);
+      const item = criar('div', 'retrato');
+      item.dataset.pj = id;
+      item.style.setProperty('--cor', p.cor);
+      const rosto = criar('button', 'rosto'); rosto.type = 'button';
+      const img = retratoDe?.(p.nome);
+      if (img && !/mystery-man/.test(img)) { const foto = criar('img'); foto.src = img; foto.alt = ''; rosto.append(foto); }
+      else rosto.append(criar('span', 'inicial', p.nome.trim()[0]));
+      rosto.onclick = () => {
+        if (morreuAte(p, tempo)) { abrirMemorial(id); return; }
+        const mesmo = seguindo() && alvoSeguido === id;
+        alvoSeguido = mesmo ? null : id;
+        if (mesmo) definirSeguir(false); else { ocultos.delete(id); definirSeguir(true); }
+      };
+      const nome = criar('div', 'nome-retrato');
+      nome.append(criar('b', '', p.nome.split(' ')[0]), criar('small', 'estado-retrato'));
+      const olho = criar('button', 'olho'); olho.type = 'button';
+      olho.onclick = () => { ocultos.has(id) ? ocultos.delete(id) : ocultos.add(id); filtrarLinha(); desenharTempo(); };
+      item.append(rosto, nome, olho);
+      listaRetratos.append(item);
+      marcarRetrato(item);
     }
+  }
+  function marcarRetrato(item) {
+    const id = item.dataset.pj, p = visao?.mapa?.personagens?.[id];
+    if (!p) return;
+    const morto = morreuAte(p, tempo), oculto = ocultos.has(id), seguido = seguindo() && (alvoSeguido === id || (alvoSeguido === null && !oculto && !morto));
+    item.classList.toggle('caido', morto); item.classList.toggle('oculto', oculto); item.classList.toggle('seguido', seguido);
+    item.querySelector('b').textContent = (morto ? '† ' : '') + p.nome.split(' ')[0];
+    item.querySelector('.estado-retrato').textContent = morto ? 'Memorial' : oculto ? 'Oculto' : seguido ? 'Seguindo' : '';
+    const rosto = item.querySelector('.rosto');
+    rosto.title = morto ? p.nome + ' caiu em ' + p.morte.local + ', ' + p.morte.quando + '. Abrir o memorial' : 'Seguir ' + p.nome;
+    rosto.setAttribute('aria-label', rosto.title);
+    const olho = item.querySelector('.olho');
+    olho.replaceChildren(icone(oculto ? 'fa-eye-slash' : 'fa-eye'));
+    olho.title = (oculto ? 'Mostrar ' : 'Ocultar ') + p.nome; olho.setAttribute('aria-label', olho.title);
+  }
+
+  // Diário de descobertas: o que quem consulta já conhecia até o capítulo em que o tempo está.
+  function desenharDescobertas() {
+    descobertasNo.replaceChildren();
+    if (!codice || !capituloVisto) return;
+    const d = descobertasAte(codice, capituloVisto);
+    descobertasNo.append(criar('small', 'titulo-descobertas', 'Descobertas'));
+    for (const [n, rotulo, ic] of [[d.lugares, 'lugares', 'fa-location-dot'], [d.rostos, 'rostos', 'fa-user'], [d.pistas, 'pistas', 'fa-magnifying-glass'], [d.escritos, 'escritos', 'fa-feather']]) {
+      const item = criar('span', 'contador'); item.title = n + ' ' + rotulo;
+      item.append(icone(ic), criar('b', '', String(n)), criar('small', '', rotulo));
+      descobertasNo.append(item);
+    }
+  }
+
+  // Avisos: a primeira vez num lugar e a queda de alguém; o fim de um capítulo abre a crônica (e pausa, se estava tocando).
+  const SALTO_DOS_AVISOS = 240;
+  function anunciar(lista) {
+    for (const marco of lista.slice(-3)) {
+      if (marco.tipo === 'capitulo') {
+        if (controle.tocando()) { controle.parar(); abrirCronica(marco.capitulo, true); }
+        else avisar('fa-scroll', 'Fim do capítulo ' + romano(marco.capitulo), () => abrirCronica(marco.capitulo));
+      } else if (marco.tipo === 'lugar') avisar('fa-location-dot', 'Novo lugar: ' + marco.texto);
+      else if (marco.tipo === 'queda') avisar('fa-cross', marco.texto + ' tombou', () => abrirMemorial(marco.personagem));
+    }
+  }
+  function avisar(ic, texto, aoClicar = null) {
+    const aviso = criar(aoClicar ? 'button' : 'div', 'aviso');
+    if (aoClicar) { aviso.type = 'button'; aviso.onclick = () => { aviso.remove(); aoClicar(); }; }
+    aviso.append(icone(ic), criar('span', '', texto));
+    avisos.append(aviso);
+    while (avisos.children.length > 4) avisos.firstChild.remove();
+    setTimeout(() => aviso.classList.add('saindo'), 4200);
+    setTimeout(() => aviso.remove(), 4800);
+  }
+
+  // Cartas sobre o mapa: a crônica de um capítulo e o memorial de quem caiu.
+  function abrirCarta(conteudo, aoFechar = null) {
+    const fechar = criar('button', 'fechar-carta'); fechar.type = 'button';
+    fechar.title = 'Fechar'; fechar.setAttribute('aria-label', 'Fechar'); fechar.append(icone('fa-xmark'));
+    const sair = () => { carta.hidden = true; carta.replaceChildren(); aoFechar?.(); };
+    fechar.onclick = sair;
+    carta.replaceChildren(fechar, ...conteudo);
+    carta.querySelector('.continuar')?.addEventListener('click', sair);
+    carta.hidden = false;
+  }
+  function abrirCronica(capitulo, retomar = false) {
+    if (!codice || !capitulo) return;
+    const c = capituloVivido(codice, visao, capitulo);
+    if (!c) return;
+    const quem = visao.tipo === 'mestre' ? 'Tudo o que se passou' : 'Como ' + visao.nome.split(' ')[0] + ' viveu';
+    const datas = [...new Set(c.vividos.map(v => dataNoTempo(visao.mapa.dia, v.minuto)).filter(Boolean))];
+    const cabeca = criar('div', 'cabeca-carta');
+    cabeca.append(criar('small', '', 'Capítulo ' + romano(capitulo)), criar('h3', '', quem), criar('small', '', datas.length > 1 ? datas[0] + ' a ' + datas.at(-1) : (datas[0] ?? '')));
+    const numeros = criar('div', 'numeros-carta');
+    for (const [n, rotulo] of [[c.contagem.lugares, 'lugares'], [c.contagem.rostos, 'rostos'], [c.contagem.pistas, 'pistas'], [c.contagem.escritos, 'escritos']]) {
+      const caixa = criar('div', 'numero-carta'); caixa.append(criar('b', '', String(n)), criar('small', '', rotulo)); numeros.append(caixa);
+    }
+    const momentos = criar('ol', 'momentos');
+    for (const v of c.vividos) {
+      const item = criar('li'), ir = criar('button', 'momento'); ir.type = 'button';
+      ir.title = v.resumo || v.titulo;
+      ir.append(criar('small', '', v.hora), criar('span', '', v.titulo));
+      ir.onclick = () => { controle.parar(); irPara(v.minuto, true); };
+      item.append(ir); momentos.append(item);
+    }
+    const missoes = criar('p', 'missoes-carta', 'Missões: ' + (c.missoes.novas === 1 ? '1 nova' : c.missoes.novas + ' novas') + ' · ' + (c.missoes.abertas === 1 ? '1 aberta' : c.missoes.abertas + ' abertas'));
+    const continuar = criar('button', 'continuar', retomar ? 'Continuar a jornada' : 'Fechar'); continuar.type = 'button';
+    abrirCarta([cabeca, numeros, criar('small', 'rotulo-carta', 'Momentos'), momentos, missoes, continuar], retomar ? () => controle.jogar.click() : null);
+    carta.dataset.tipo = 'cronica';
+  }
+  function abrirMemorial(id) {
+    const p = visao?.mapa?.personagens?.[id];
+    if (!p?.morte) return;
+    const heroi = (visao.herois ?? []).find(h => h.id === id || normalizar(h.nome) === normalizar(p.nome));
+    const cabeca = criar('div', 'cabeca-carta memorial');
+    const rosto = criar('span', 'rosto-memorial'); rosto.style.setProperty('--cor', p.cor);
+    const img = retratoDe?.(p.nome);
+    if (img && !/mystery-man/.test(img)) { const foto = criar('img'); foto.src = img; foto.alt = ''; rosto.append(foto); } else rosto.append(criar('span', 'inicial', p.nome.trim()[0]));
+    cabeca.append(rosto, criar('h3', '', '† ' + p.nome), criar('small', '', 'Caiu em ' + p.morte.local + ' · ' + p.morte.quando));
+    const corpo = [cabeca];
+    if (heroi?.morte?.palavras) corpo.push(criar('blockquote', 'palavras', '“' + heroi.morte.palavras + '”'));
+    if (heroi?.morte?.evento) corpo.push(criar('p', 'momento-memorial', heroi.morte.evento));
+    const ver = criar('button', 'momento'); ver.type = 'button';
+    ver.append(icone('fa-location-dot'), criar('span', '', 'Ver onde caiu'));
+    ver.onclick = () => { controle.parar(); irPara(p.morte.minuto, true); };
+    const continuar = criar('button', 'continuar', 'Fechar'); continuar.type = 'button';
+    corpo.push(ver, continuar);
+    abrirCarta(corpo);
+    carta.dataset.tipo = 'memorial';
   }
 
   // Com alguém oculto, a linha do tempo deixa fortes só os acontecimentos de quem está à vista.
@@ -383,6 +550,10 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       cancelAnimationFrame(animacao);
       antes = null;
       eventos = [...(nova?.mapa?.eventos ?? [])].sort((a, b) => a.minuto - b.minuto);
+      marcos = marcosDaJornada(nova?.mapa);
+      codice = nova?.registros ? montarCodice(nova.registros, {ateEpisodio:nova.ate_episodio}) : null;
+      capituloVisto = null; carta.hidden = true;
+      if (!manter) alvoSeguido = null;
       trechosDe = new Map(Object.keys(nova?.mapa?.personagens ?? {}).map(id => [id, nova.mapa.trechos.filter(t => t.personagens.includes(id))]));
       preparar();
       desenharFixos();
@@ -396,14 +567,17 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
         atualizarFeicoes(mapa,'rastro',vazio);
         linha.definir(null);
         escurecer();
-        legenda.replaceChildren();
+        listaRetratos.replaceChildren(); descobertasNo.replaceChildren();
+        retratos.hidden = estandarte.hidden = true; carta.hidden = true;
         desenharLegenda();
         return;
       }
       regua.min = m.inicio; regua.max = m.fim; tempo = manter ? Math.min(m.fim,Math.max(m.inicio,tempo)) : m.fim; regua.value = tempo;
       aberto = null;
       linha.definir(m); filtrarLinha();
-      legendar(); desenharTempo(); desenharLegenda();
+      retratos.hidden = estandarte.hidden = false;
+      nevoa.setAttribute('aria-pressed', String(!semNevoa));
+      retratar(); desenharTempo(); desenharLegenda();
       if (voar && m.pontos.length) {
         const pts = m.pontos.map(p => p.ponto);
         const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
@@ -420,6 +594,6 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       popup.hidden = false;
       return true;
     },
-    liberar() { controle.liberar(); cancelAnimationFrame(animacao); cancelAnimationFrame(pulso); noite.remove(); clearTimeout(pendente); clearTimeout(fechar); cancelAnimationFrame(quadroPinos); barra.remove(); popup.remove(); botaoLegenda.remove(); quadroLegenda.remove(); }
+    liberar() { controle.liberar(); cancelAnimationFrame(animacao); cancelAnimationFrame(pulso); noite.remove(); clearTimeout(pendente); clearTimeout(fechar); cancelAnimationFrame(quadroPinos); medirBarra.disconnect(); quadro.style.removeProperty('--altura-barra'); barra.remove(); estandarte.remove(); retratos.remove(); avisos.remove(); carta.remove(); popup.remove(); dicaMapa.remove(); botaoLegenda.remove(); quadroLegenda.remove(); }
   };
 }

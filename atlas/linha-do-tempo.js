@@ -1,7 +1,8 @@
-// Linha do tempo da campanha, em dois modos. Resumido: uma faixa com a campanha inteira (os dias sem nada recolhidos
-// numa pausa) e, embaixo, o dia escolhido. Expandido: um calendário de Harptos, mês a mês, para escolher qualquer dia.
-// Nos dois, a faixa do dia fica embaixo: arrastar move o tempo e gruda no acontecimento mais próximo, a roda aproxima,
-// o clique duplo mostra o dia inteiro e as setas pulam de acontecimento em acontecimento (com Shift, de dia em dia).
+// Linha do tempo da campanha, em dois modos. Resumido: uma régua com a campanha inteira, um trecho por dia (os dias sem
+// nada recolhidos numa pausa); passar o mouse sobre um dia abre as horas dele logo acima. Expandido: o almanaque de
+// Harptos, mês a mês, com as horas do dia escolhido embaixo. Nas horas, arrastar move o tempo e gruda no acontecimento
+// mais próximo, a roda aproxima, o clique duplo mostra o dia inteiro e as setas pulam de acontecimento em acontecimento
+// (com Shift, de dia em dia).
 // As funções puras vêm primeiro; o componente usa só o DOM.
 import { dataNoTempo, diaCorrido, diaDoCorrido } from './harptos.js';
 import { horaTexto } from './trajetos.js';
@@ -133,7 +134,7 @@ const criar = (etiqueta, classe, texto) => {
   if (texto !== undefined) no.textContent = texto;
   return no;
 };
-const corDoCeu = minuto => ({Noite:'#1b2747', Alvorada:'#c98a5a', 'Crepúsculo':'#a5607a'})[periodoDoDia(minuto).nome] ?? '#7fa7b8';
+const corDoCeu = minuto => ({Noite:'#241a22', Alvorada:'#8a5a34', 'Crepúsculo':'#7a4a44'})[periodoDoDia(minuto).nome] ?? '#6b5434';
 const gradiente = (de, ate) => 'linear-gradient(90deg,' + Array.from({length:13}, (_, i) => corDoCeu(de + (ate - de) * i / 12) + ' ' + Math.round(i / 12 * 100) + '%').join(',') + ')';
 const quantos = n => n + (n === 1 ? ' acontecimento' : ' acontecimentos');
 const botaoComIcone = (classe, titulo, icone) => {
@@ -145,10 +146,10 @@ const botaoComIcone = (classe, titulo, icone) => {
 };
 
 // aoIr(minuto, {suave}) leva o tempo até o minuto; aoParar() interrompe a reprodução quando a pessoa pega a régua.
-export function linhaDoTempo({aoIr, aoParar}) {
+export function linhaDoTempo({aoIr, aoParar, aoReviver = null}) {
   const raiz = criar('div', 'linha-dupla');
   // Botão do calendário, para a barra de controles: alterna entre o modo resumido e o expandido.
-  const botao = botaoComIcone('salto alternar abrir-calendario', 'Abrir o calendário de Harptos', 'fa-calendar-days');
+  const botao = botaoComIcone('salto alternar abrir-calendario', 'Abrir o almanaque de Harptos', 'fa-calendar-days');
   botao.setAttribute('aria-expanded', 'false');
 
   // Modo resumido: a campanha inteira.
@@ -158,7 +159,7 @@ export function linhaDoTempo({aoIr, aoParar}) {
   const partesNo = criar('div', 'partes-campanha'), mesesNo = criar('div', 'meses-campanha'), cursorCampanha = criar('div', 'cursor-campanha');
   campanha.append(partesNo, mesesNo, cursorCampanha);
 
-  // Modo expandido: o calendário.
+  // Modo expandido: o almanaque de Harptos, um livro aberto com o mês à esquerda e o dia escolhido à direita.
   const calendario = criar('div', 'calendario-harptos');
   calendario.hidden = true;
   const antes = botaoComIcone('salto', 'Mês anterior', 'fa-chevron-left'), depois = botaoComIcone('salto', 'Próximo mês', 'fa-chevron-right');
@@ -170,7 +171,9 @@ export function linhaDoTempo({aoIr, aoParar}) {
   const grade = criar('div', 'grade-calendario');
   grade.setAttribute('role', 'grid');
   const festivaisNo = criar('div', 'festivais-calendario');
-  calendario.append(cabecaCal, grade, festivaisNo);
+  const paginaMes = criar('div', 'pagina-mes'), paginaDia = criar('div', 'pagina-dia');
+  paginaMes.append(cabecaCal, grade, festivaisNo);
+  calendario.append(paginaMes, paginaDia);
 
   // O dia escolhido, nos dois modos.
   const detalhe = criar('div', 'detalhe-dia');
@@ -181,7 +184,10 @@ export function linhaDoTempo({aoIr, aoParar}) {
   dica.hidden = true;
   detalhe.append(nomeDoDia, horas, marcos, cursor, dica);
   const ajuda = criar('small', 'ajuda-detalhe', 'Arraste para mover o tempo · roda do mouse aproxima · clique duplo mostra o dia inteiro');
-  raiz.append(campanha, calendario, detalhe, ajuda);
+  // As horas do dia flutuam sobre a régua quando o mouse passa por ela (ou o teclado entra); no almanaque, ficam à vista.
+  const horasDoDia = criar('div', 'horas-do-dia');
+  horasDoDia.append(detalhe, ajuda);
+  raiz.append(campanha, calendario, horasDoDia);
 
   let dias = [], faixa = null, meses = [], mesVisto = 0, dia = null, janela = null, minuto = 0, vale = () => true, arrastando = null;
   const expandido = () => botao.getAttribute('aria-expanded') === 'true';
@@ -203,8 +209,9 @@ export function linhaDoTempo({aoIr, aoParar}) {
         return parte;
       }
       const [d] = p.dias;
-      parte.style.setProperty('--ceu', gradiente(p.de, p.ate));
+      parte.dataset.indice = d.indice;
       parte.title = d.rotulo + ' · ' + quantos(d.eventos.filter(vale).length);
+      parte.append(criar('b', 'numero-dia', d.rotulo.split(' ')[0]));
       for (const e of d.eventos) {
         const traco = criar('i', vale(e) ? '' : 'fora');
         traco.style.left = (e.minuto - p.de) / Math.max(1, p.ate - p.de) * 100 + '%';
@@ -259,6 +266,42 @@ export function linhaDoTempo({aoIr, aoParar}) {
     festivaisNo.replaceChildren(...mes.festivais.map(f => pintarCasa(f, f.nome, 'festival')));
     festivaisNo.hidden = !mes.festivais.length;
     marcarCalendario();
+    pintarPaginaDia();
+  }
+
+  // Página do dia no almanaque: todas as cenas do dia escolhido, em ordem; clicar numa leva até ela.
+  function pintarPaginaDia() {
+    paginaDia.replaceChildren();
+    if (!dia) return;
+    const n = dia.eventos.filter(vale).length;
+    paginaDia.append(criar('b', 'titulo-dia', dia.rotulo), criar('small', 'resumo-dia', dia.ativo ? quantos(n) + ' · ' + horaTexto(dia.de) + ' a ' + horaTexto(dia.ate) : 'Nada registrado'));
+    const lista = criar('ol', 'cenas-do-dia');
+    for (const e of dia.eventos) {
+      const item = criar('li'), ir = criar('button', 'cena-do-dia' + (vale(e) ? '' : ' fora'));
+      ir.type = 'button';
+      ir.dataset.minuto = e.minuto;
+      ir.append(criar('small', '', horaTexto(e.minuto)), criar('span', '', e.titulo));
+      ir.onclick = () => { aoParar(); aoIr(e.minuto, {suave:true}); };
+      item.append(ir);
+      lista.append(item);
+    }
+    paginaDia.append(lista);
+    if (aoReviver && dia.ativo) {
+      const reviver = botaoComIcone('reviver-dia', 'Reviver este dia do começo ao fim', 'fa-play');
+      reviver.append(criar('span', '', 'Reviver este dia'));
+      reviver.onclick = () => aoReviver(dia);
+      paginaDia.append(reviver);
+    }
+    marcarPaginaDia();
+  }
+  function marcarPaginaDia() {
+    const cenas = [...paginaDia.querySelectorAll('.cena-do-dia')];
+    const atual = cenas.filter(c => Number(c.dataset.minuto) <= minuto + .01).at(-1);
+    for (const c of cenas) c.classList.toggle('agora', c === atual);
+    // A cena da hora fica à vista na lista, sem rolar o resto da página.
+    const lista = paginaDia.querySelector('.cenas-do-dia'), item = atual?.parentElement;
+    if (lista && item && (item.offsetTop < lista.scrollTop || item.offsetTop + item.offsetHeight > lista.scrollTop + lista.clientHeight))
+      lista.scrollTop = item.offsetTop - lista.clientHeight / 2;
   }
 
   function marcarCalendario() {
@@ -294,9 +337,11 @@ export function linhaDoTempo({aoIr, aoParar}) {
     cursor.style.left = xDe(minuto) + '%';
     for (const marco of marcos.children) marco.classList.toggle('passado', Number(marco.dataset.minuto) <= minuto + .01);
     cursorCampanha.style.left = faixa.xDe(minuto) * 100 + '%';
+    const hoje = String(diaDe(dias, minuto).indice);
+    for (const parte of partesNo.children) parte.classList.toggle('atual', parte.dataset.indice === hoje);
     campanha.setAttribute('aria-valuetext', horaTexto(minuto) + ', ' + diaDe(dias, minuto).rotulo);
     detalhe.setAttribute('aria-valuetext', horaTexto(minuto) + (dia ? ', ' + dia.rotulo : ''));
-    if (expandido()) marcarCalendario();
+    if (expandido()) { marcarCalendario(); marcarPaginaDia(); }
   }
 
   function escolher(d) {
@@ -304,11 +349,12 @@ export function linhaDoTempo({aoIr, aoParar}) {
     pintarDetalhe();
     // No calendário, troca de mês quando o dia escolhido está em outro.
     if (expandido() && mesDoIndice(d.indice) !== mesVisto) { mesVisto = mesDoIndice(d.indice); pintarCalendario(); }
+    else if (expandido()) pintarPaginaDia();
   }
 
   function expandir(sim) {
     botao.setAttribute('aria-expanded', String(sim));
-    botao.title = sim ? 'Voltar à linha da campanha' : 'Abrir o calendário de Harptos';
+    botao.title = sim ? 'Fechar o almanaque e voltar à linha da campanha' : 'Abrir o almanaque de Harptos';
     botao.setAttribute('aria-label', botao.title);
     raiz.classList.toggle('expandida', sim);
     calendario.hidden = !sim;
@@ -355,12 +401,26 @@ export function linhaDoTempo({aoIr, aoParar}) {
       if (!janela) return;
       if (arrastando === mover) mover(ev.clientX);
       if (no === detalhe) mostrarDica(ev.clientX);
+      else if (!arrastando) espiarDia(ev.clientX);
     });
     const soltar = () => { arrastando = null; no.classList.remove('arrastando'); };
     no.addEventListener('pointerup', soltar);
     no.addEventListener('pointercancel', soltar);
   }
   detalhe.addEventListener('pointerleave', () => { if (!arrastando) dica.hidden = true; });
+  // Passar sobre um dia da régua mostra as horas dele; ao sair, as horas voltam ao dia em que o tempo está.
+  function espiarDia(clientX) {
+    const d = diaDe(dias, faixa.minutoEm(fracaoNo(campanha, clientX)));
+    raiz.classList.add('mostrar-horas');
+    if (d.ativo && d !== dia) escolher(d);
+  }
+  raiz.addEventListener('pointerleave', () => {
+    if (arrastando || horasDoDia.contains(document.activeElement)) return;
+    raiz.classList.remove('mostrar-horas');
+    const agora = dias.length ? diaDe(dias, minuto) : null;
+    if (agora && agora !== dia) escolher(agora);
+  });
+  campanha.addEventListener('pointerdown', () => raiz.classList.add('mostrar-horas'));
   detalhe.addEventListener('wheel', ev => {
     if (!janela) return;
     ev.preventDefault();

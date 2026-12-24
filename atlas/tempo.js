@@ -6,6 +6,13 @@ const criar = (etiqueta, classe) => {
   return no;
 };
 
+// Mostrador do dia: o astro corre um círculo por dia, com a meia-noite embaixo, o meio-dia no alto e a alvorada à esquerda.
+// Devolve o ponto no círculo unitário em coordenadas de tela (y cresce para baixo).
+export function posicaoNoMostrador(minutos) {
+  const a = ((minutos % 1440) + 1440) % 1440 / 1440 * 2 * Math.PI;
+  return {x:-Math.sin(a), y:Math.cos(a)};
+}
+
 // Períodos do dia no mundo, a partir dos minutos desde a meia-noite.
 const periodos = [[0,'Noite','fa-moon'],[300,'Alvorada','fa-cloud-sun'],[420,'Manhã','fa-sun'],[720,'Meio-dia','fa-sun'],
   [840,'Tarde','fa-sun'],[1080,'Crepúsculo','fa-cloud-moon'],[1200,'Noite','fa-moon']];

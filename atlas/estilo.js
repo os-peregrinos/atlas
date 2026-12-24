@@ -2,6 +2,8 @@
 const fonte = 'Noto Sans Regular';
 const filtro = (tipo) => ['==',['get','tipo'],tipo];
 const texto = { 'text-field':['get','nome'], 'text-font':[fonte], 'text-size':13 };
+// Zoom a partir do qual os nomes dos pinos da campanha e do grupo aparecem sem passar o mouse.
+export const ZOOM_DOS_NOMES = 16;
 
 const sombra=(a,b)=>['interpolate',['exponential',2],['zoom'],14,['literal',[a/6,b/6]],18,['literal',[a*2.7,b*2.7]]];
 const tinta='#2b2a1f';
@@ -328,7 +330,9 @@ export function estiloDeToril(base) {
           'icon-size':['interpolate',['linear'],['zoom'],5,.72,14,1.15,18,1.45]}},
       {id:'marcos',type:'circle',source:'lugares',minzoom:5,filter:['all',['==',['get','local'],false],['!=',['get','semAlfinete'],true]],paint:{'circle-color':['case',['==',['get','observacao'],true],'#456c79','#86652b'],'circle-stroke-width':2,'circle-stroke-color':'#fcf4dc','circle-radius':5.5}},
       {id:'marcos-nomes',type:'symbol',source:'lugares',minzoom:5,filter:['==',['get','local'],false],
-        layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':1,'symbol-sort-key':0,'text-field':['coalesce',['get','rotulo'],['get','nome']]},
+        layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':1,'symbol-sort-key':0,
+          // Os pinos da campanha só mostram o nome de perto (ou sob o mouse); os de Toril, sempre.
+          'text-field':['step',['zoom'],['case',['==',['get','campanha'],true],'',['coalesce',['get','rotulo'],['get','nome']]],ZOOM_DOS_NOMES,['coalesce',['get','rotulo'],['get','nome']]]},
         paint:{'text-color':'#3d2e1a','text-halo-color':'#fff1c6','text-halo-width':1.6}},
       {id:'pontos-vila',type:'circle',source:'lugares',minzoom:15.3,filter:['==',['get','local'],true],paint:{'circle-color':['match',['get','marcador'],'area_aberta','#738358','#784c32'],'circle-radius':['interpolate',['linear'],['zoom'],15.3,2,18,3.5],'circle-stroke-color':'#fff5d8','circle-stroke-width':1.5}},
       {id:'nomes-vila',type:'symbol',source:'lugares',minzoom:16.25,filter:['==',['get','local'],true],layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','right','bottom','left'],'text-radial-offset':.8,'text-size':['interpolate',['linear'],['zoom'],16.25,11,18,13]},paint:{'text-color':'#4c301f','text-halo-color':'#fff2d7','text-halo-width':1.3}},
@@ -349,7 +353,8 @@ export function estiloDeToril(base) {
         layout:{'text-field':['to-string',['get','grupo']],'text-font':[fonte],'text-size':12,'text-allow-overlap':true,'text-ignore-placement':true},
         paint:{'text-color':'#3a261b'}},
       {id:'grupo-nomes',type:'symbol',source:'personagens',minzoom:9,
-        layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':['case',['has','grupo'],1.5,1.1],'symbol-sort-key':-4},
+        // O pino do grupo mostra só quantos estão juntos; os nomes ficam nos retratos e aparecem de perto.
+        layout:{...texto,'text-field':['step',['zoom'],['case',['has','grupo'],'',['get','nome']],ZOOM_DOS_NOMES,['get','nome']],'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':['case',['has','grupo'],1.5,1.1],'symbol-sort-key':-4},
         paint:{'text-color':['case',['==',['get','morto'],true],'#5d5148','#3a261b'],'text-halo-color':'#fff4d3','text-halo-width':1.8}},
       {id:'locais-campanha',source:'campanha',type:'circle',
         paint:{'circle-radius':['interpolate',['linear'],['zoom'],2,3,9,6],'circle-color':'#953d24','circle-stroke-color':'#fff2cb','circle-stroke-width':2}},

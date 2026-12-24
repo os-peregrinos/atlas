@@ -28,7 +28,13 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     if (gm) ({atlas,revisao:inicial} = consultar());
     const liberarMapa = montarAtlas(secao,atlas,{
       campanha:game.world.id,perspectiva:game.user.id,mestre:gm,visao:()=>atual,
-      aoAbrir:(id,nome)=>{ abrirPainel(); painel.abrir(id,nome); }
+      aoAbrir:(id,nome)=>{ abrirPainel(); painel.abrir(id,nome); },
+      // Só a imagem do retrato, para a HUD do mapa: o retrato nunca abre a ficha.
+      retratoDe:nome=>{
+        const alvo = normalizar(nome);
+        const ator = game.actors.find(a=>a.type==='character' && normalizar(a.name)===alvo) ?? game.actors.find(a=>a.type==='character' && normalizar(a.name).split(' ')[0]===alvo.split(' ')[0]);
+        return ator?.img ?? null;
+      }
     });
     const cabecalho = secao.querySelector('header');
     const liberacoes = [liberarMapa];

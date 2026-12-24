@@ -132,7 +132,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
   // Modo foco: cinco segundos sem mexer o mouse, o HUD se recolhe e fica só o mapa, a hora e o acontecimento.
   // Não se recolhe com um painel, menu ou campo em uso, nem com o mouse parado sobre o próprio HUD.
   let quieto = 0;
-  const emUso = () => raiz.querySelector('.codice, aside:not([hidden]), .menu-ferramentas:not([hidden]), .regua:not([hidden]), .legenda-mapa:not([hidden]), .ficha-info:not([hidden]), header:hover, .linha-tempo:hover')
+  const emUso = () => raiz.querySelector('.codice, aside:not([hidden]), .menu-ferramentas:not([hidden]), .regua:not([hidden]), .legenda-mapa:not([hidden]), .ficha-info:not([hidden]), .carta-jornada:not([hidden]), .detalhes-mesa:not([hidden]), header:hover, .linha-tempo:hover, .retratos:hover')
     || document.activeElement?.matches?.('input:not([type=range]), select, textarea') && raiz.contains(document.activeElement);
   const adormecer = () => { if (emUso()) acordar(); else raiz.classList.add('hud-quieto'); };
   const acordar = () => { raiz.classList.remove('hud-quieto'); clearTimeout(quieto); quieto = setTimeout(adormecer, 5000); };
@@ -279,7 +279,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       configurarCamadas();
       raiz.dispatchEvent(new Event('atlas:carregado'));
       if (integracao.visao) {
-        sequencia = montarCampanha(raiz,mapa,{raio:mundo.raio,mestre:integracao.mestre,aoAbrir:integracao.aoAbrir});
+        sequencia = montarCampanha(raiz,mapa,{raio:mundo.raio,mestre:integracao.mestre,aoAbrir:integracao.aoAbrir,retratoDe:integracao.retratoDe});
         sequencia.definir(integracao.visao(),!preferencias.camera);
         raiz.addEventListener('atlas:visao',e=>{ sequencia.definir(integracao.visao(),e.detail.voar); listar(); },{signal});
         raiz.addEventListener('atlas:focar',e=>sequencia.focar(e.detail.registro_id,e.detail.nome),{signal});

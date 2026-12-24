@@ -43,20 +43,37 @@ export function montarHeroi(heroi, codice, {ator = null, proprio = false} = {}) 
   };
 }
 
-// "Na última sessão…": o que esta visão viveu e descobriu no último capítulo em que esteve, a partir do próprio diário.
-// Nada é resumido no lugar do registro: são as entradas do capítulo, em ordem, com a ficha de cada uma.
-export function ultimaSessao(codice, visao) {
-  const capitulos = visao.tipo === 'mestre' ? [visao.ate_episodio] : (visao.herois?.[0]?.capitulos ?? []);
-  const capitulo = capitulos.at(-1);
+// O que esta visão viveu e descobriu num capítulo, a partir do próprio diário. Nada é resumido no lugar do registro:
+// são as entradas do capítulo, em ordem, com a ficha de cada uma, e as contagens do que foi conhecido nele.
+export function capituloVivido(codice, visao, capitulo) {
   if (!capitulo) return null;
   // Os acontecimentos do mapa já vêm filtrados por quem os presenciou.
   const vividos = (visao.mapa?.eventos ?? []).filter(e => e.capitulo === capitulo)
     .sort((a, b) => a.minuto - b.minuto || a.ordem - b.ordem)
-    .map(e => ({titulo:e.titulo, hora:horaTexto(e.minuto), resumo:e.resumo ?? ''}));
+    .map(e => ({titulo:e.titulo, hora:horaTexto(e.minuto), minuto:e.minuto, resumo:e.resumo ?? ''}));
   const descobertas = codice.fichas.flatMap(f => f.pistas.filter(p => p.capitulo === capitulo).map(p => ({ficha:f.id, nome:f.nome, tipo:p.tipo, texto:p.texto})));
   const conhecidos = codice.fichas.filter(f => ['npc', 'criatura', 'local', 'item', 'documento'].includes(f.categoria) && f.historico[0]?.episodio === capitulo)
     .map(f => ({ficha:f.id, nome:f.nome, categoria:f.categoria}));
-  return {capitulo, vividos, descobertas, conhecidos};
+  const contar = c => conhecidos.filter(f => f.categoria === c).length;
+  const missoes = codice.fichas.filter(f => f.categoria === 'missao');
+  return {capitulo, vividos, descobertas, conhecidos,
+    contagem:{lugares:contar('local'), rostos:contar('npc'), pistas:descobertas.length, escritos:contar('documento')},
+    missoes:{novas:missoes.filter(f => f.historico[0]?.episodio === capitulo).length,
+      abertas:missoes.filter(f => (f.historico[0]?.episodio ?? 0) <= capitulo && !encerrada(f.situacao)).length}};
+}
+
+// "Na última sessão…": o capítulo vivido mais recente desta visão.
+export function ultimaSessao(codice, visao) {
+  const capitulos = visao.tipo === 'mestre' ? [visao.ate_episodio] : (visao.herois?.[0]?.capitulos ?? []);
+  return capituloVivido(codice, visao, capitulos.at(-1));
+}
+
+// Diário de descobertas: o que esta visão já conhecia até um capítulo (lugares, rostos, pistas e escritos).
+export function descobertasAte(codice, capitulo) {
+  const ate = f => (f.historico[0]?.episodio ?? Infinity) <= capitulo;
+  const de = c => codice.fichas.filter(f => f.categoria === c && !f.pertence_a && ate(f)).length;
+  return {lugares:de('local'), rostos:de('npc'), escritos:de('documento'),
+    pistas:codice.fichas.reduce((n, f) => n + f.pistas.filter(p => (p.capitulo ?? Infinity) <= capitulo).length, 0)};
 }
 
 // Painel da sessão (mestre): o que está em jogo ao fim do último capítulo gravado.
