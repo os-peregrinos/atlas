@@ -154,22 +154,66 @@ test('nenhum capítulo recebe documento, texto ou pista de um capítulo seguinte
   assert.match(JSON.stringify(await projetarRegistros(raiz, {ateEpisodio:2})), /Venha ao rio/);
 });
 
-test('o mural liga as missões ao que elas têm em comum, sempre no mesmo lugar', async () => {
+// Mural: três missões; a carta serve às três, o guarda a duas, o moinho só à primeira; a terceira está cumprida.
+async function muralDeTeste() {
   const {montarCodice} = await import('../atlas/codice.js');
-  const {montarInvestigacao, muralDasMissoes} = await import('../atlas/investigacao.js');
+  const {montarInvestigacao, teiaDasMissoes} = await import('../atlas/investigacao.js');
   const e = (episodio, descricao) => ({episodio, data:'1 de Mês de 1 CV', horario:'08h00m', descricao});
+  const rumor = (capitulo, texto, item) => ({tipo:'Rumor', capitulo, texto, item});
   const registros = [
-    {id:'m1', categoria:'missao', nome:'Achar o Ladrão', situacao:'Ativa', historico:[e(1, 'Pedem achar o ladrão; a Carta Sem Selo aparece')],
-      rumores:[{tipo:'Rumor', capitulo:1, texto:'Viram a carta', item:'d1'}]},
-    {id:'m2', categoria:'missao', nome:'Salvar a Ponte', situacao:'Ativa', historico:[e(1, 'A ponte ameaça cair; a Carta Sem Selo fala dela')],
-      rumores:[{tipo:'Rumor', capitulo:1, texto:'A carta cita a ponte', item:'d1'}]},
-    {id:'d1', categoria:'documento', nome:'Carta Sem Selo', historico:[e(1, 'Achar o Ladrão e Salvar a Ponte')]},
-    {id:'n1', categoria:'npc', nome:'Guarda', historico:[{episodio:1, data:'2 de Mês de 1 CV', horario:'20h00m', descricao:'Ronda sozinho'}]}
+    {id:'m1', categoria:'missao', nome:'Achar o Ladrão', situacao:'Ativa', historico:[e(1, 'Pedem achar o ladrão')],
+      rumores:[rumor(1, 'Viram a carta', 'd1'), rumor(1, 'O guarda viu', 'n1'), rumor(2, 'Fugiu pelo moinho', 'l1')]},
+    {id:'m2', categoria:'missao', nome:'Salvar a Ponte', situacao:'Ativa', historico:[e(1, 'A ponte ameaça cair')],
+      rumores:[rumor(1, 'A carta cita a ponte', 'd1'), rumor(1, 'O guarda vigia a ponte', 'n1')]},
+    {id:'m3', categoria:'missao', nome:'Entregar o Trigo', situacao:'Cumprida', historico:[e(1, 'Trigo entregue')],
+      rumores:[rumor(1, 'A carta fala do trigo', 'd1')]},
+    {id:'d1', categoria:'documento', nome:'Carta Sem Selo', historico:[e(1, 'Uma carta')]},
+    {id:'n1', categoria:'npc', nome:'Guarda', historico:[e(1, 'Ronda')]},
+    {id:'l1', categoria:'local', nome:'Moinho Velho', historico:[e(2, 'Abandonado')]}
   ];
-  const codice = montarCodice(registros, {ateEpisodio:1});
-  const mural = muralDasMissoes(montarInvestigacao(codice), codice);
-  assert.deepEqual(mural.nos.map(n => n.id).sort(), ['d1', 'm1', 'm2']);
-  assert.deepEqual(mural.fios.map(f => f.de + '>' + f.para).sort(), ['m1>d1', 'm2>d1']);
-  assert.deepEqual(muralDasMissoes(montarInvestigacao(codice), codice), mural);
-  assert.ok(mural.nos.every(n => n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1));
+  const codice = montarCodice(registros, {ateEpisodio:2});
+  return teiaDasMissoes(montarInvestigacao(codice), codice);
+}
+
+test('a teia do mural liga cada missão ao que as pistas dela apontam e abre na aberta mais recente', async () => {
+  const teia = await muralDeTeste();
+  assert.deepEqual(teia.no('m1').fichas.sort(), ['d1', 'l1', 'n1']);
+  assert.deepEqual(teia.no('d1').missoes.sort(), ['m1', 'm2', 'm3']);
+  assert.equal(teia.inicial(), 'm1');
+});
+
+test('a visão geral do mural mostra só o que serve a mais de uma missão, sempre do mesmo jeito', async () => {
+  const {visaoGeralDoMural} = await import('../atlas/investigacao.js');
+  const teia = await muralDeTeste();
+  const geral = visaoGeralDoMural(teia);
+  assert.deepEqual(geral.nos.filter(n => n.lado === 'direita').map(n => n.id).sort(), ['d1', 'n1']);
+  assert.equal(geral.nos.find(n => n.id === 'd1').grau, 3);
+  assert.equal(geral.fios.length, 5);
+  // Duas missões ligadas às mesmas duas fichas cruzam uma vez, no mínimo.
+  assert.equal(geral.cruzamentos, 1);
+  assert.deepEqual(visaoGeralDoMural(teia), geral);
+  // Só as abertas: a cumprida sai, e a carta passa a ligar duas.
+  const abertas = visaoGeralDoMural(teia, {encerradas:false});
+  assert.ok(!abertas.nos.some(n => n.id === 'm3'));
+  assert.equal(abertas.nos.find(n => n.id === 'd1').grau, 2);
+  assert.ok(abertas.nos.every(n => n.x > 0 && n.x < 720 && n.y > 0 && n.y < abertas.altura));
+});
+
+test('o foco do mural põe a ficha no meio, os vizinhos no primeiro anel e os vizinhos dos vizinhos no segundo', async () => {
+  const {focoDoMural} = await import('../atlas/investigacao.js');
+  const teia = await muralDeTeste();
+  const anel = (d, n) => d.nos.filter(x => x.anel === n).map(x => x.id);
+  const missao = focoDoMural(teia, 'm1');
+  assert.equal(missao.centro, 'm1');
+  // Agrupados por tipo: escritos, rostos, lugares.
+  assert.deepEqual(anel(missao, 1), ['d1', 'n1', 'l1']);
+  assert.deepEqual(missao.grupos.map(g => g.chave), ['documento', 'npc', 'local']);
+  assert.deepEqual(anel(missao, 2).sort(), ['m2', 'm3']);
+  assert.ok(missao.fios.some(f => f.de === 'd1' && f.para === 'm3' && f.estado === 'cumprida'));
+  // De uma ficha: as missões a que serve e o que mais duas delas têm em comum.
+  const carta = focoDoMural(teia, 'd1');
+  assert.deepEqual(anel(carta, 1), ['m1', 'm2', 'm3']);
+  assert.deepEqual(anel(carta, 2), ['n1']);
+  assert.deepEqual(anel(focoDoMural(teia, 'd1', {encerradas:false}), 1), ['m1', 'm2']);
+  assert.equal(focoDoMural(teia, 'nada'), null);
 });

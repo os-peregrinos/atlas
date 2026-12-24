@@ -504,18 +504,53 @@
 .peregrinos-atlas .jornada .ultima-sessao .ligacao { display:inline-flex; align-items:center; gap:5px; margin:0 4px 4px 0; padding:2px 8px; border:1px solid #b08d4a; border-radius:999px; background:rgba(255,250,235,.6); color:#2b2117; font:12px system-ui; }
 
 /* Mural das missões. */
-.peregrinos-atlas .investigacao .mural { padding:6px; border:1px solid #6b5a38; border-radius:6px; background:radial-gradient(circle at 50% 45%,#d9c294,#b89a63); }
-.peregrinos-atlas .investigacao .mural svg { display:block; width:100%; height:auto; }
-.peregrinos-atlas .investigacao .mural .fio { stroke:#7a2e22; stroke-width:1.4; opacity:.7; }
-.peregrinos-atlas .investigacao .mural .fio.cumprida, .peregrinos-atlas .investigacao .mural .fio.perdida { stroke-dasharray:4 3; opacity:.4; }
-.peregrinos-atlas .investigacao .mural .no { cursor:pointer; }
-.peregrinos-atlas .investigacao .mural .no circle { fill:var(--cor,#e8c9a0); stroke:#2b2117; stroke-width:2; }
-.peregrinos-atlas .investigacao .mural .no.missao circle { stroke:#fff4d3; stroke-width:3; }
-.peregrinos-atlas .investigacao .mural .no.cumprida circle, .peregrinos-atlas .investigacao .mural .no.perdida circle { opacity:.55; }
-.peregrinos-atlas .investigacao .mural .no text { font:11px Georgia,serif; fill:#2b2117; paint-order:stroke; stroke:#f3e6c4; stroke-width:3px; }
-.peregrinos-atlas .investigacao .mural .no.aceso circle, .peregrinos-atlas .investigacao .mural .no:hover circle, .peregrinos-atlas .investigacao .mural .no:focus circle { stroke:#7a2e22; stroke-width:4; }
-.peregrinos-atlas .investigacao .mural .legenda-mural { display:block; margin-top:4px; color:#3b2f22; font:11px system-ui; text-align:center; }
 
 /* Replay: velocidade e dia. */
 .peregrinos-atlas .ampulheta-topo button.velocidade { width:auto; min-width:34px; padding:0 6px; font:bold 12px system-ui; }
 .peregrinos-atlas .ampulheta-topo .dia-replay { flex:none; max-width:130px; height:28px; padding:0 6px; border:1px solid #ac986a; border-radius:5px; background:#10282f; color:#f3e7cf; font:12px system-ui; }
+.peregrinos-atlas .investigacao .mural { display:flex; flex-direction:column; gap:8px; --rosto:#c9a3e8; --lugar:#9fd08a; --achado:#f0c565; --escrito:#e8c9a0; --grupo:#8fb8ea; --missao:#f0a070; --criatura:#e89090; --divindade:#f5dd7a; --magia:#80d6c8; --combate:#d88a8a; }
+.peregrinos-atlas .investigacao .mural-barra { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.peregrinos-atlas .investigacao .mural-barra .registros-filtros { margin:0; }
+.peregrinos-atlas .investigacao .mural-barra .filtro .nome { display:inline; }
+.peregrinos-atlas .investigacao .mural-escolha { flex:1 1 220px; min-width:0; height:30px; border:1px solid #6b5a38; border-radius:6px; background:#1d2a2f; color:#f3e6c4; font:13px Georgia,serif; padding:0 8px; }
+.peregrinos-atlas .investigacao .mural-barra .filtro:disabled { opacity:.4; cursor:default; }
+.peregrinos-atlas .investigacao .mural-resumo { margin-left:auto; color:#c9b88f; font:12px system-ui; }
+.peregrinos-atlas .investigacao .mural-trilha { display:flex; flex-wrap:wrap; align-items:center; gap:2px 4px; font:12px system-ui; color:#c9b88f; }
+.peregrinos-atlas .investigacao .mural-trilha .passo { border:0; background:none; color:#e9d6a8; padding:2px 4px; border-radius:4px; cursor:pointer; text-decoration:underline dotted; }
+.peregrinos-atlas .investigacao .mural-trilha .passo:hover { background:#ffffff14; }
+.peregrinos-atlas .investigacao .mural-trilha b { color:#f3e6c4; font-weight:600; }
+.peregrinos-atlas .investigacao .mural-folha { max-height:min(62vh,640px); overflow:auto; border:1px solid #6b5a38; border-radius:10px; box-shadow:inset 0 0 40px #5a43221f, 0 2px 10px #0006;
+  background:radial-gradient(circle at 20% 15%,#ecdcb6 0,transparent 55%), radial-gradient(circle at 85% 90%,#cdb07a55 0,transparent 50%), repeating-linear-gradient(0deg,#0000 0 25px,#7a5c2a12 25px 26px), #dcc596; }
+.peregrinos-atlas .investigacao .mural-folha svg { display:block; width:100%; height:auto; min-width:560px; }
+.peregrinos-atlas .investigacao .mural .fio { fill:none; stroke:#7a2e22; stroke-width:1.5; opacity:.55; transition:opacity .15s, stroke-width .15s; }
+.peregrinos-atlas .investigacao .mural .fio.cumprida, .peregrinos-atlas .investigacao .mural .fio.perdida { stroke:#6b5a38; stroke-dasharray:4 3; opacity:.35; }
+.peregrinos-atlas .investigacao .mural .no { cursor:pointer; outline:none; transition:opacity .15s; }
+.peregrinos-atlas .investigacao .mural .no circle { fill:var(--cor,#e8c9a0); stroke:#2b2117; stroke-width:1.8; transition:stroke-width .15s; }
+.peregrinos-atlas .investigacao .mural .no .cartao { fill:#f6ecd2; stroke:#8a6d3b; stroke-width:1; filter:drop-shadow(0 1px 1px #5a432233); }
+.peregrinos-atlas .investigacao .mural .no:hover .cartao, .peregrinos-atlas .investigacao .mural .no:focus-visible .cartao, .peregrinos-atlas .investigacao .mural .realce .no.ativo .cartao { stroke:#7a2e22; stroke-width:1.6; }
+.peregrinos-atlas .investigacao .mural .no.missao circle { stroke:#fff4d3; stroke-width:2.6; }
+.peregrinos-atlas .investigacao .mural .no.centro circle { stroke:#7a2e22; stroke-width:4; filter:drop-shadow(0 2px 3px #0006); }
+.peregrinos-atlas .investigacao .mural .no.cumprida circle, .peregrinos-atlas .investigacao .mural .no.perdida circle { opacity:.5; }
+.peregrinos-atlas .investigacao .mural .no.cumprida .rotulo, .peregrinos-atlas .investigacao .mural .no.perdida .rotulo { fill:#5b4e3c; font-style:italic; }
+.peregrinos-atlas .investigacao .mural .cartao + circle + .rotulo, .peregrinos-atlas .investigacao .mural .cartao ~ .rotulo { stroke:none; }
+.peregrinos-atlas .investigacao .mural .rotulo { font:12px Georgia,serif; fill:#2b2117; paint-order:stroke; stroke:#ecdcb6; stroke-width:3px; stroke-linejoin:round; }
+.peregrinos-atlas .investigacao .mural .rotulo.fim { text-anchor:end; }
+.peregrinos-atlas .investigacao .mural .centro-rotulo { text-anchor:middle; font-weight:700; font-size:12.5px; }
+.peregrinos-atlas .investigacao .mural .grau { font:700 9px system-ui; fill:#2b2117; text-anchor:middle; pointer-events:none; }
+.peregrinos-atlas .investigacao .mural .grupo-mural { font:700 10px system-ui; letter-spacing:.08em; text-transform:uppercase; fill:#6b4f2a; }
+.peregrinos-atlas .investigacao .mural .realce .fio { opacity:.08; }
+.peregrinos-atlas .investigacao .mural .realce .fio.ativo { opacity:.95; stroke-width:2.6; }
+.peregrinos-atlas .investigacao .mural .realce .no { opacity:.25; }
+.peregrinos-atlas .investigacao .mural .realce .no.ativo { opacity:1; }
+.peregrinos-atlas .investigacao .mural .no:hover circle, .peregrinos-atlas .investigacao .mural .no:focus-visible circle { stroke:#7a2e22; stroke-width:3.4; }
+.peregrinos-atlas .investigacao .mural .buscando .no { opacity:.35; }
+.peregrinos-atlas .investigacao .mural .buscando .no.aceso { opacity:1; }
+.peregrinos-atlas .investigacao .mural .no.aceso circle { stroke:#b3261e; stroke-width:3.4; }
+.peregrinos-atlas .investigacao .mural-rodape { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; color:#e9d6a8; font:12px system-ui; }
+.peregrinos-atlas .investigacao .legenda-mural { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; color:#c9b88f; font:11px system-ui; }
+.peregrinos-atlas .investigacao .legenda-mural .ponto { display:inline-block; width:9px; height:9px; margin-right:4px; border-radius:50%; background:var(--cor); border:1px solid #2b2117; vertical-align:-1px; }
+.peregrinos-atlas .investigacao .legenda-mural .cor-rosto { --cor:var(--rosto); } .peregrinos-atlas .investigacao .legenda-mural .cor-lugar { --cor:var(--lugar); } .peregrinos-atlas .investigacao .legenda-mural .cor-achado { --cor:var(--achado); }
+.peregrinos-atlas .investigacao .legenda-mural .cor-escrito { --cor:var(--escrito); } .peregrinos-atlas .investigacao .legenda-mural .cor-grupo { --cor:var(--grupo); } .peregrinos-atlas .investigacao .legenda-mural .cor-missao { --cor:var(--missao); }
+.peregrinos-atlas .investigacao .legenda-mural .cor-criatura { --cor:var(--criatura); } .peregrinos-atlas .investigacao .legenda-mural .cor-divindade { --cor:var(--divindade); } .peregrinos-atlas .investigacao .legenda-mural .cor-magia { --cor:var(--magia); } .peregrinos-atlas .investigacao .legenda-mural .cor-combate { --cor:var(--combate); }
+.peregrinos-atlas .investigacao .legenda-mural .dica { margin-left:auto; font-style:italic; }
+@media (prefers-reduced-motion:reduce) { .peregrinos-atlas .investigacao .mural .fio, .peregrinos-atlas .investigacao .mural .no, .peregrinos-atlas .investigacao .mural .no circle { transition:none; } }

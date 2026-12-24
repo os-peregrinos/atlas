@@ -1,14 +1,16 @@
 // Painel "Missões e Pistas": o que está em jogo, o que se descobriu e onde está escrito.
 // Irmão do Diário: usa o mesmo códice, e cada rosto, lugar ou achado abre a ficha dele no Diário.
-import { montarCodice } from './codice.js';
+import { montarCodice, tipos } from './codice.js';
 import { cartaoDoChat } from './jogo.js';
 import { criar, icone, botao, romano, origemDaPista } from './dom.js';
-import { montarInvestigacao, pistasPorMissao, contemTermo, quadroDe, muralDasMissoes } from './investigacao.js';
+import { montarInvestigacao, pistasPorMissao, contemTermo, quadroDe, teiaDasMissoes, focoDoMural, visaoGeralDoMural, MURAL } from './investigacao.js';
 import { docDe } from './registros.js';
 
 const marcas = {Sussurro:['sussurro', 'fa-ear-listen'], 'Mistério':['misterio', 'fa-circle-question'], Visto:['visto', 'fa-eye']};
 const estados = {aberta:['Em aberto', 'fa-flag'], cumprida:['Cumpridas', 'fa-flag-checkered'], perdida:['Perdidas', 'fa-xmark']};
 const contar = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+// Quebra um nome em linhas de até n letras, sem partir palavras.
+const quebrar = (texto, n) => texto.split(' ').reduce((linhas, p) => { const ultima = linhas.at(-1); if (ultima && (ultima + ' ' + p).length <= n) linhas[linhas.length - 1] = ultima + ' ' + p; else linhas.push(p); return linhas; }, []);
 const secao = (titulo, ic) => { const h = criar('h4'); if (ic) h.append(icone(ic)); h.append(criar('span', '', titulo)); return h; };
 
 // extras: {novas, compartilhar, quadro, abrirDiario(id)}; todos opcionais.
@@ -29,7 +31,9 @@ export function montarMissoes(raiz, visao, extras = {}) {
   const rodape = visao.tipo === 'mestre' ? '' : 'Do diário de ' + visao.nome;
   let aba = 'missoes', aberta = null, tipoDePista = null;
   const abertos = new Set([caso.missoes.find(m => m.pistas.length)?.id ?? '']);
-  const mural = muralDasMissoes(caso, codice);
+  const teia = teiaDasMissoes(caso, codice);
+  // Estado do mural enquanto o painel estiver aberto: modo, ficha em foco, trilha de focos e filtro.
+  const mural = {modo:'foco', foco:teia.inicial(), trilha:[], soAbertas:false};
 
   const abas = criar('nav', 'registros-filtros abas');
   const busca = criar('input');
@@ -187,7 +191,7 @@ export function montarMissoes(raiz, visao, extras = {}) {
     pistas:{rotulo:'Pistas', icone:'fa-magnifying-glass', qtd:() => caso.pistas.length},
     escritos:{rotulo:'Escritos', icone:'fa-scroll', qtd:() => caso.escritos.length},
     passado:{rotulo:'Do passado', icone:'fa-clock-rotate-left', qtd:() => caso.ecos.length},
-    mural:{rotulo:'Mural', icone:'fa-diagram-project', qtd:() => mural.fios.length},
+    mural:{rotulo:'Mural', icone:'fa-diagram-project', qtd:() => teia.fichas.filter(f => f.missoes.length > 1).length},
     ...(quadro ? {quadro:{rotulo:'Quadro', icone:'fa-thumbtack', qtd:() => quadro.pinos.length}} : {})
   };
   function pintarAbas() {
@@ -288,34 +292,165 @@ export function montarMissoes(raiz, visao, extras = {}) {
     no.append(acoes);
     return no;
   }
-  // O mural em SVG: fios das missões até o que elas têm em comum; o termo da busca acende os nós que o contêm.
+  // O mural em SVG. Foco: a ficha escolhida à esquerda, os vizinhos no meio e os vizinhos dos vizinhos à direita; um
+  // clique traz outra ficha para o foco e a trilha guarda o caminho. Visão geral: missões e o que elas têm em comum.
+  // Passar o mouse acende os fios e os vizinhos de uma ficha; a busca acende o que tem as palavras.
   function pintarMural(termo) {
     const caixa = criar('div', 'mural');
-    if (!mural.fios.length) { caixa.append(criar('p', 'vazio', 'As missões ainda não se cruzam em nenhum escrito, rosto ou lugar.')); return caixa; }
-    const ns = 'http://www.w3.org/2000/svg', L = 640;
-    const el = (nome, atributos = {}) => { const e = document.createElementNS(ns, nome); for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v); return e; };
-    const svg = el('svg', {viewBox:`0 0 ${L} ${L}`, role:'img', 'aria-label':'Mural das missões'});
-    const porId = new Map(mural.nos.map(n => [n.id, n]));
-    const aceso = n => termo.trim() && contemTermo(termo, n.nome);
-    for (const f of mural.fios) {
-      const a = porId.get(f.de), b = porId.get(f.para);
-      svg.append(el('line', {x1:a.x * L, y1:a.y * L, x2:b.x * L, y2:b.y * L, class:'fio ' + a.estado}));
+    if (!teia.fichas.length) { caixa.append(criar('p', 'vazio', 'As pistas ainda não apontam para nenhum escrito, rosto ou lugar.')); return caixa; }
+    const opcoes = {encerradas:!mural.soAbertas};
+    if (mural.modo === 'foco' && !teia.no(mural.foco)) mural.foco = teia.inicial();
+    const desenho = mural.modo === 'foco' && mural.foco ? focoDoMural(teia, mural.foco, opcoes) : visaoGeralDoMural(teia, opcoes);
+    caixa.append(barraDoMural(desenho));
+    if (mural.modo === 'foco' && mural.trilha.length) caixa.append(trilhaDoMural());
+    if (!desenho.nos.length) { caixa.append(criar('p', 'vazio', 'Nenhuma ficha liga duas missões com esse filtro.')); return caixa; }
+    caixa.append(folhaDoMural(desenho, termo));
+    if (desenho.modo === 'foco') caixa.append(rodapeDoFoco(desenho));
+    caixa.append(legendaDoMural(desenho));
+    return caixa;
+  }
+  const focar = id => {
+    if (id === mural.foco && mural.modo === 'foco') return;
+    if (mural.modo === 'foco' && mural.foco) mural.trilha = [...mural.trilha, mural.foco].slice(-8);
+    mural.modo = 'foco'; mural.foco = id; pintarLista();
+  };
+  function barraDoMural(desenho) {
+    const barra = criar('div', 'mural-barra');
+    const modos = criar('div', 'registros-filtros mural-modos');
+    for (const [modo, rotulo, ic] of [['foco', 'Foco', 'fa-crosshairs'], ['geral', 'Visão geral', 'fa-table-columns']]) {
+      const b = botao('filtro', icone(ic), criar('span', 'nome', rotulo));
+      b.setAttribute('aria-pressed', String(mural.modo === modo));
+      b.onclick = () => { mural.modo = modo; pintarLista(); };
+      modos.append(b);
     }
-    for (const n of mural.nos) {
-      const g = el('g', {class:'no ' + n.tipo + (n.estado ? ' ' + n.estado : '') + (aceso(n) ? ' aceso' : ''), tabindex:'0'});
+    barra.append(modos);
+    if (mural.modo === 'foco') {
+      const escolha = criar('select', 'mural-escolha');
+      escolha.setAttribute('aria-label', 'Missão em foco');
+      for (const [estado, [rotulo]] of Object.entries(estados)) {
+        const grupo = teia.missoes.filter(m => m.estado === estado && m.fichas.length);
+        if (!grupo.length) continue;
+        const og = criar('optgroup'); og.label = rotulo;
+        og.append(...grupo.map(m => new Option(m.nome, m.id)));
+        escolha.append(og);
+      }
+      if (!teia.no(mural.foco) || teia.no(mural.foco).tipo !== 'missao') escolha.prepend(new Option(teia.no(mural.foco)?.nome ?? 'Escolha uma missão', mural.foco ?? ''));
+      escolha.value = mural.foco ?? '';
+      escolha.onchange = () => focar(escolha.value);
+      const voltar = botao('filtro mural-voltar', icone('fa-arrow-left'), criar('span', 'nome', 'Voltar'));
+      voltar.disabled = !mural.trilha.length;
+      voltar.onclick = () => { mural.foco = mural.trilha.at(-1); mural.trilha = mural.trilha.slice(0, -1); pintarLista(); };
+      barra.append(voltar, escolha);
+    }
+    const abertas = botao('filtro mural-abertas', icone('fa-flag'), criar('span', 'nome', 'Só as abertas'));
+    abertas.setAttribute('aria-pressed', String(mural.soAbertas));
+    abertas.title = 'Esconder as missões cumpridas e perdidas; com o botão solto, elas aparecem esmaecidas';
+    abertas.onclick = () => { mural.soAbertas = !mural.soAbertas; pintarLista(); };
+    barra.append(abertas);
+    if (desenho.modo === 'geral') barra.append(criar('small', 'mural-resumo', contar(desenho.nos.filter(n => n.tipo === 'missao').length, 'missão', 'missões') + ' · ' + contar(desenho.nos.filter(n => n.tipo !== 'missao').length, 'ponto em comum', 'pontos em comum')));
+    return barra;
+  }
+  function trilhaDoMural() {
+    const trilha = criar('nav', 'mural-trilha');
+    trilha.setAttribute('aria-label', 'Caminho do foco');
+    mural.trilha.forEach((id, i) => {
+      const b = botao('passo', criar('span', '', teia.no(id)?.nome ?? ''));
+      b.onclick = () => { mural.foco = id; mural.trilha = mural.trilha.slice(0, i); pintarLista(); };
+      trilha.append(b, criar('span', 'seta', '›'));
+    });
+    trilha.append(criar('b', '', teia.no(mural.foco)?.nome ?? ''));
+    return trilha;
+  }
+  function folhaDoMural(desenho, termo) {
+    const ns = 'http://www.w3.org/2000/svg', {largura, cartao} = MURAL;
+    const el = (nome, atributos = {}, texto) => { const e = document.createElementNS(ns, nome); for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v); if (texto) e.textContent = texto; return e; };
+    const svg = el('svg', {viewBox:`0 0 ${largura} ${desenho.altura}`, role:'img', 'aria-label':desenho.modo === 'foco' ? 'Mural em foco: ' + teia.no(desenho.centro).nome : 'Visão geral do mural'});
+    svg.style.setProperty('--altura', desenho.altura + 'px');
+    const porId = new Map(desenho.nos.map(n => [n.id, n]));
+    const raio = n => n.anel === 0 ? 15 : n.tipo === 'missao' ? 9 : desenho.modo === 'geral' ? Math.min(14, 6 + n.grau * 1.4) : 7;
+    // Onde o fio entra (à esquerda) e sai (à direita) de cada ficha: a borda do círculo ou a do cartão.
+    const emCartao = n => desenho.modo === 'foco' && n.anel === 1;
+    const entrada = n => emCartao(n) ? n.x - 10 : n.x - raio(n);
+    const saida = n => emCartao(n) ? n.x - 10 + cartao : n.x + raio(n);
+    const buscando = termo.trim();
+    if (buscando) svg.classList.add('buscando');
+    for (const g of desenho.grupos ?? []) {
+      const rotulo = desenho.nos.find(n => n.id === desenho.centro).tipo === 'missao' ? tipos[g.chave]?.rotulo ?? g.chave : estados[g.chave]?.[0] ?? g.chave;
+      svg.append(el('text', {x:desenho.nos.find(n => n.anel === 1).x - 8, y:g.y + 4, class:'grupo-mural'}, rotulo));
+    }
+    const fios = el('g', {class:'fios'});
+    for (const f of desenho.fios) {
+      const a = porId.get(f.de), b = porId.get(f.para);
+      const [p, q] = a.x < b.x ? [a, b] : [b, a];
+      const [x1, x2] = [saida(p), entrada(q)], dobra = (x1 + x2) / 2;
+      fios.append(el('path', {d:`M${x1} ${p.y} C${dobra} ${p.y} ${dobra} ${q.y} ${x2} ${q.y}`, class:'fio ' + f.estado, 'data-de':f.de, 'data-para':f.para}));
+    }
+    svg.append(fios);
+    const realcar = id => {
+      svg.classList.toggle('realce', Boolean(id));
+      const ligados = new Set([id]);
+      for (const p of fios.children) {
+        const ativo = Boolean(id) && (p.dataset.de === id || p.dataset.para === id);
+        p.classList.toggle('ativo', ativo);
+        if (ativo) { ligados.add(p.dataset.de); ligados.add(p.dataset.para); }
+      }
+      for (const g of svg.querySelectorAll('.no')) g.classList.toggle('ativo', Boolean(id) && ligados.has(g.dataset.id));
+    };
+    for (const n of desenho.nos) {
       const f = codice.ficha(n.id);
-      g.append(el('circle', {cx:n.x * L, cy:n.y * L, r:n.tipo === 'missao' ? 13 : 9, style:'--cor:var(--' + f.tipo.cor + ')'}));
-      const rotulo = el('text', {x:n.x * L, y:n.y * L + (n.tipo === 'missao' ? 27 : 21), 'text-anchor':'middle'});
-      rotulo.textContent = n.nome.length > 26 ? n.nome.slice(0, 25) + '…' : n.nome;
-      const dica = el('title'); dica.textContent = n.nome + (n.missoes ? ' · liga ' + n.missoes.length + ' missões' : '');
-      g.append(rotulo, dica);
-      const ir = () => chip(n.id).click();
-      g.addEventListener('click', ir);
-      g.addEventListener('keydown', e => { if (e.key === 'Enter') ir(); });
+      const classes = ['no', n.tipo, n.estado, n.anel === 0 && 'centro', buscando && contemTermo(termo, n.nome) && 'aceso'].filter(Boolean).join(' ');
+      const g = el('g', {class:classes, tabindex:'0', role:'button', 'data-id':n.id, style:'--cor:var(--' + f.tipo.cor + ')'});
+      if (emCartao(n)) g.append(el('rect', {x:n.x - 10, y:n.y - 10, width:cartao, height:20, rx:10, class:'cartao'}));
+      g.append(el('circle', {cx:n.x, cy:n.y, r:raio(n)}));
+      if (desenho.modo === 'geral' && n.grau) g.append(el('text', {x:n.x, y:n.y + 3.5, class:'grau'}, String(n.grau)));
+      const esquerda = desenho.modo === 'geral' && n.lado === 'esquerda';
+      const limite = emCartao(n) ? 31 : desenho.modo === 'geral' ? 36 : 30;
+      const nome = n.nome.length > limite && n.anel !== 0 ? n.nome.slice(0, limite - 1) + '…' : n.nome;
+      if (n.anel === 0) {
+        // O centro escreve o nome inteiro, em linhas, debaixo dele.
+        const linhas = quebrar(n.nome, 16);
+        const t = el('text', {x:n.x, y:n.y + raio(n) + 16, class:'rotulo centro-rotulo'});
+        linhas.forEach((l, i) => t.append(el('tspan', {x:Math.max(n.x, 68), dy:i ? 13 : 0}, l)));
+        g.append(t);
+      } else g.append(el('text', {x:esquerda ? n.x - raio(n) - 7 : n.x + raio(n) + 7, y:n.y + 4, class:'rotulo' + (esquerda ? ' fim' : '')}, nome));
+      const vizinhos = n.tipo === 'missao' ? teia.no(n.id).fichas.length : teia.no(n.id).missoes.length;
+      g.append(el('title', {}, n.nome + ' · ' + (n.tipo === 'missao' ? contar(vizinhos, 'ponto ligado', 'pontos ligados') : 'serve a ' + contar(vizinhos, 'missão', 'missões'))
+        + (n.anel === 0 ? ' · clique para abrir' : ' · clique para pôr em foco')));
+      const agir = () => n.anel === 0 ? chip(n.id).click() : focar(n.id);
+      g.addEventListener('click', agir);
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); agir(); } });
+      g.addEventListener('pointerenter', () => realcar(n.id));
+      g.addEventListener('pointerleave', () => realcar(null));
+      g.addEventListener('focus', () => realcar(n.id));
+      g.addEventListener('blur', () => realcar(null));
       svg.append(g);
     }
-    caixa.append(svg, criar('small', 'legenda-mural', 'Nas bordas, as missões; no meio, o que serve a mais de uma delas.'));
-    return caixa;
+    const folha = criar('div', 'mural-folha');
+    folha.append(svg);
+    return folha;
+  }
+  function rodapeDoFoco(desenho) {
+    const centro = teia.no(desenho.centro), rodape = criar('div', 'mural-rodape');
+    const anel = desenho.nos.filter(n => n.anel === 1), fora = desenho.nos.filter(n => n.anel === 2);
+    const texto = centro.tipo === 'missao'
+      ? [contar(anel.length, 'ponto ligado às pistas', 'pontos ligados às pistas'), fora.length && contar(fora.length, 'outra missão cruza', 'outras missões cruzam') + ' com ela']
+      : ['Serve a ' + contar(anel.length, 'missão', 'missões'), fora.length && contar(fora.length, 'outro ponto em comum', 'outros pontos em comum') + ' entre elas'];
+    rodape.append(criar('span', '', texto.filter(Boolean).join(' · ')));
+    const abrir = botao('ver-mapa', icone(caso.missao(centro.id) ? 'fa-flag' : codice.ficha(centro.id).tipo.icone), criar('span', '', 'Abrir ' + centro.nome));
+    abrir.onclick = () => chip(centro.id).click();
+    rodape.append(abrir);
+    return rodape;
+  }
+  function legendaDoMural(desenho) {
+    const legenda = criar('div', 'legenda-mural');
+    const presentes = [...new Set(desenho.nos.map(n => n.tipo))].sort((a, b) => Object.keys(tipos).indexOf(a) - Object.keys(tipos).indexOf(b));
+    for (const t of presentes) {
+      const item = criar('span', 'cor-' + tipos[t].cor);
+      item.append(criar('i', 'ponto'), criar('span', '', tipos[t].rotulo));
+      legenda.append(item);
+    }
+    legenda.append(criar('span', 'dica', desenho.modo === 'foco' ? 'Clique numa ficha para pô-la em foco.' : 'O número é quantas missões a ficha liga.'));
+    return legenda;
   }
   function pintarLista() {
     const nos = listas[aba](busca.value);
