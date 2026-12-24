@@ -17,6 +17,14 @@ export const morreuAte = (personagem, minuto) => Number.isFinite(personagem?.mor
 // No mapa, a adaga (†): a fonte do mapa só traz a faixa de pontuação dela, não a da cruz ✝.
 const nomeNoPino = (personagem, minuto) => (morreuAte(personagem, minuto) ? '† ' : '') + personagem.nome;
 
+// O meio dos personagens que a câmera acompanha: os vivos à vista; se todos caíram, os que restam no mapa.
+export function centroDoGrupo(posicoes, personagens, minuto) {
+  const todos = [...posicoes].map(([id, p]) => ({vivo:!morreuAte(personagens?.[id], minuto), ponto:p.ponto}));
+  const alvo = todos.some(p => p.vivo) ? todos.filter(p => p.vivo) : todos;
+  if (!alvo.length) return null;
+  return [0, 1].map(i => alvo.reduce((s, p) => s + p.ponto[i], 0) / alvo.length);
+}
+
 // posicoes: Map id -> {ponto, estado}. Devolve as feições do mapa.
 export function pinosDosPersonagens(posicoes, personagens, {minuto, zoom, raio, aberto = null}) {
   const grupos = new Map();

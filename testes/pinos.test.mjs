@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pinosDosPersonagens, metrosPorPixel, ZOOM_DO_LEQUE} from '../atlas/pinos.js';
+import {pinosDosPersonagens, metrosPorPixel, centroDoGrupo, ZOOM_DO_LEQUE} from '../atlas/pinos.js';
 
 const raio = 6371000;
 const personagens = {a:{nome:'Ana Alfa', cor:'#111111'}, b:{nome:'Beto Beta', cor:'#222222', morte:{minuto:100, local:'Ponte', quando:'1 de Mês, 01h40m'}},
@@ -35,4 +35,13 @@ test('depois da morte o personagem fica onde caiu, esmaecido e com a cruz no nom
   assert.equal(depois.properties.nome, '† Beto Beta');
   const grupo = pinosDosPersonagens(posicoes, personagens, {minuto:100, zoom:12, raio}).find(p => p.properties.grupo);
   assert.equal(grupo.properties.nome, 'Ana · † Beto');
+});
+
+test('a câmera centra no meio dos vivos à vista e, se todos caíram, no meio de quem resta', () => {
+  const posicoes = new Map([['a', {ponto:[0, 0]}], ['b', {ponto:[2, 4]}], ['c', {ponto:[10, 10]}]]);
+  const personagens = {a:{nome:'Ana'}, b:{nome:'Beto'}, c:{nome:'Caio', morte:{minuto:50}}};
+  assert.deepEqual(centroDoGrupo(posicoes, personagens, 10), [4, 14 / 3], 'antes da morte, os três');
+  assert.deepEqual(centroDoGrupo(posicoes, personagens, 60), [1, 2], 'quem caiu não puxa a câmera');
+  assert.deepEqual(centroDoGrupo(new Map([['c', {ponto:[10, 10]}]]), personagens, 60), [10, 10]);
+  assert.equal(centroDoGrupo(new Map(), personagens, 0), null);
 });

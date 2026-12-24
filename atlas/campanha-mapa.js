@@ -1,5 +1,5 @@
 import { atualizarFeicoes } from './camadas.js';
-import { pinosDosPersonagens, morreuAte } from './pinos.js';
+import { pinosDosPersonagens, morreuAte, centroDoGrupo } from './pinos.js';
 import { controleDeTempo, periodoDoDia, escuridao } from './tempo.js';
 import { linhaDoTempo } from './linha-do-tempo.js';
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
@@ -56,7 +56,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   // A câmera acompanha os personagens visíveis enquanto o tempo anda; arrastar o mapa desliga.
   const seguir = botaoDe('alternar seguir', 'A câmera acompanha os personagens', 'fa-video');
   seguir.setAttribute('aria-pressed', 'false');
-  seguir.onclick = () => { seguir.setAttribute('aria-pressed', String(seguir.getAttribute('aria-pressed') !== 'true')); acompanhar(true); };
+  seguir.onclick = () => definirSeguir(seguir.getAttribute('aria-pressed') !== 'true');
   // A luz da hora escurece o mapa à noite e na penumbra da alvorada e do crepúsculo.
   const luz = botaoDe('alternar luz', 'Escurecer o mapa conforme a hora', 'fa-circle-half-stroke');
   luz.setAttribute('aria-pressed', 'true');
@@ -312,17 +312,28 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     pulso = requestAnimationFrame(quadro);
   }
 
-  // Câmera que acompanha: no máximo três ajustes por segundo; um ponto só, centra; vários, enquadra sem aproximar.
-  function acompanhar(agoraMesmo = false) {
-    if (seguir.getAttribute('aria-pressed') !== 'true' || !posicoes?.size) return;
+  // Câmera que acompanha: os personagens à vista ficam sempre no centro do mapa visível e o zoom é de quem joga. Ao ligar,
+  // aproxima até a escala da vila se o mapa estiver longe; depois só recentra (no máximo três vezes por segundo).
+  // A roda e o gesto de pinça aproximam em torno do centro, para o grupo não sair do meio da tela.
+  const ZOOM_AO_SEGUIR = 15.5;
+  const seguindo = () => seguir.getAttribute('aria-pressed') === 'true';
+  function definirSeguir(sim) {
+    seguir.setAttribute('aria-pressed', String(sim));
+    const opcoes = sim ? {around:'center'} : undefined;
+    mapa.scrollZoom.disable(); mapa.scrollZoom.enable(opcoes);
+    mapa.touchZoomRotate.disable(); mapa.touchZoomRotate.enable(opcoes); mapa.touchZoomRotate.disableRotation();
+    if (sim) acompanhar(true, true);
+  }
+  function acompanhar(agoraMesmo = false, ligando = false) {
+    if (!seguindo() || !posicoes?.size) return;
     const instante = performance.now();
     if (!agoraMesmo && instante - ultimaCamera < 350) return;
     ultimaCamera = instante;
-    const pts = [...posicoes.values()].map(p => p.ponto);
-    const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
-    const caixa = [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
-    if (caixa[1][0] - caixa[0][0] < 1e-4 && caixa[1][1] - caixa[0][1] < 1e-4) mapa.easeTo({center:pts[0], duration:400});
-    else mapa.fitBounds(caixa, {padding:140, maxZoom:mapa.getZoom(), duration:400});
+    const centro = centroDoGrupo(posicoes, visao?.mapa?.personagens, tempo);
+    if (!centro) return;
+    // O centro é o da parte do mapa que a barra do tempo não cobre.
+    const coberto = Math.max(0, quadro.getBoundingClientRect().bottom - barra.getBoundingClientRect().top);
+    mapa.easeTo({center:centro, offset:[0, -coberto / 2], ...(ligando ? {zoom:Math.max(mapa.getZoom(), ZOOM_AO_SEGUIR), duration:700} : {duration:300})});
   }
 
   function desenharPinos() {
@@ -359,7 +370,9 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   const filtrarLinha = () => linha.filtrar(ocultos.size ? new Set(Object.keys(visao?.mapa?.personagens ?? {}).filter(id => !ocultos.has(id))) : null);
   regua.addEventListener('input', () => { cancelAnimationFrame(animacao); tempo = Number(regua.value); desenharTempo(); });
   // Arrastar o mapa com a mão desliga a câmera que acompanha.
-  mapa.on('dragstart', evento => { if (evento.originalEvent && seguir.getAttribute('aria-pressed') === 'true') seguir.setAttribute('aria-pressed', 'false'); });
+  mapa.on('dragstart', evento => { if (evento.originalEvent && seguindo()) definirSeguir(false); });
+  // Depois de aproximar ou afastar (clique duplo, botões), o grupo volta ao centro.
+  mapa.on('zoomend', evento => { if (evento.originalEvent && seguindo()) acompanhar(true); });
 
   return {
     definir(nova, voar = true) {
