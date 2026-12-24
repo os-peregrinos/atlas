@@ -440,3 +440,30 @@ test('a morte encerra o diário: dia, hora, lugar e palavras vêm do acontecimen
   await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[], mortes:[{personagem:'Ana Alfa', evento:'Cena nenhuma'}]}));
   await assert.rejects(projetarRegistros(raiz, {ateEpisodio:1}), /sem o acontecimento/);
 });
+
+test('quem volta presencia de novo a partir do retorno: sem memorial, e o mapa marca a volta', async () => {
+  const raiz = await montar();
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[],
+    mortes:[{personagem:'Ana Alfa', evento:'Cena um', palavras:'Até logo.'}]}));
+  await writeFile(join(pasta, 'cap02.json'), JSON.stringify({capitulo:2, titulo:'Dois', pistas:[], missoes:[],
+    retornos:[{personagem:'Ana Alfa', evento:'Cena da volta'}]}));
+  await writeFile(join(raiz, 'campanha/cartografia/rotas/ep01-eventos.json'), JSON.stringify({eventos:[{ordem:1, titulo:'Cena um', dia:1, mes:'Mês', ano:1,
+    hora:8, minuto:0, envolvidos:'Ana Alfa', local:'Ponte do Rio, Cidade', resumo:'r'}]}));
+  const passo = {id:'t9', personagens:['pj_a', 'pj_b'], de:'p9', para:null, inicio:{momento:{dia:2, mes:'Mês', ano:1, hora:'09:00'}},
+    fim:{momento:{dia:2, mes:'Mês', ano:1, hora:'09:10'}}, caminho:[[0,0],[0.001,0]], distancia:{valor:300, unidade:'pes', qualidade:'estimativa_de_mesa'},
+    ritmo:'normal', modo:'a_pe', tipo_via:'estrada', terreno:'x', fonte:'x'};
+  await writeFile(join(raiz, 'campanha/cartografia/rotas/ep02.json'), JSON.stringify({pontos:{p9:{nome:'Ponte do Rio', local_id:'n1', ponto:[0,0],
+    qualidade:'estimativa_de_mesa', base:'b'}}, trechos:[passo], cartografia:{areas:[], arvores:[]}}));
+  await writeFile(join(raiz, 'campanha/cartografia/rotas/ep02-eventos.json'), JSON.stringify({eventos:[{ordem:1, titulo:'Cena da volta', dia:2, mes:'Mês', ano:1,
+    hora:9, minuto:0, envolvidos:'Ana Alfa, Beto Beta', local:'Ponte do Rio, Cidade', resumo:'r'}]}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:2});
+  const ana = r.personagens.find(p => p.id === 'pj_a');
+  assert.equal(ana.heroi.morte, undefined, 'quem voltou não tem memorial');
+  const morte = r.mapa.personagens.pj_a.morte;
+  assert.ok('volta' in morte, 'o mapa marca a volta (o minuto em si é coberto pelo teste dos pinos)');
+  assert.ok(ana.mapa.eventos.some(e => e.titulo === 'Cena da volta'), 'a cena da volta entra no diário de quem voltou');
+  await writeFile(join(pasta, 'cap02.json'), JSON.stringify({capitulo:2, titulo:'Dois', pistas:[], missoes:[], retornos:[{personagem:'Beto Beta', evento:'Cena da volta'}]}));
+  await assert.rejects(projetarRegistros(raiz, {ateEpisodio:2}), /quem não caiu/);
+});

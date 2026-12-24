@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pinosDosPersonagens, metrosPorPixel, centroDoGrupo, ZOOM_DO_LEQUE} from '../atlas/pinos.js';
+import {pinosDosPersonagens, metrosPorPixel, centroDoGrupo, ZOOM_DO_LEQUE, morreuAte} from '../atlas/pinos.js';
 
 const raio = 6371000;
 const personagens = {a:{nome:'Ana Alfa', cor:'#111111'}, b:{nome:'Beto Beta', cor:'#222222', morte:{minuto:100, local:'Ponte', quando:'1 de Mês, 01h40m'}},
@@ -44,4 +44,12 @@ test('a câmera centra no meio dos vivos à vista e, se todos caíram, no meio d
   assert.deepEqual(centroDoGrupo(posicoes, personagens, 60), [1, 2], 'quem caiu não puxa a câmera');
   assert.deepEqual(centroDoGrupo(new Map([['c', {ponto:[10, 10]}]]), personagens, 60), [10, 10]);
   assert.equal(centroDoGrupo(new Map(), personagens, 0), null);
+});
+
+test('morto só entre a queda e a volta', () => {
+  const p = {nome:'Ana Alfa', morte:{minuto:100, volta:300}};
+  assert.equal(morreuAte(p, 50), false);
+  assert.equal(morreuAte(p, 150), true);
+  assert.equal(morreuAte(p, 300), false);
+  assert.equal(morreuAte({nome:'Beto', morte:{minuto:100}}, 900), true);
 });

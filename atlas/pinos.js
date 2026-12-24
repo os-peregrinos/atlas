@@ -13,7 +13,9 @@ const COR_DO_GRUPO = '#f4e7c5';
 export const metrosPorPixel = (zoom, latitude, raio) => 2 * Math.PI * raio * Math.cos(latitude * RAD) / (512 * 2 ** zoom);
 
 const chaveDe = ponto => ponto.map(n => n.toFixed(5)).join();
-export const morreuAte = (personagem, minuto) => Number.isFinite(personagem?.morte?.minuto) && minuto >= personagem.morte.minuto;
+// Morto no minuto: depois da queda e antes da volta, quando a crônica registra um retorno.
+export const morreuAte = (personagem, minuto) => Number.isFinite(personagem?.morte?.minuto) && minuto >= personagem.morte.minuto
+  && !(Number.isFinite(personagem.morte.volta) && minuto >= personagem.morte.volta);
 // No mapa, a adaga (†): a fonte do mapa só traz a faixa de pontuação dela, não a da cruz ✝.
 const nomeNoPino = (personagem, minuto) => (morreuAte(personagem, minuto) ? '† ' : '') + personagem.nome;
 

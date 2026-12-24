@@ -112,7 +112,8 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null, mortes = n
       .map((p, i) => {
         const morte = mortes.get(p.id);
         return [p.id, {nome:p.titulo, cor:rotas.cores?.[p.titulo] ?? cores[i % cores.length],
-          ...(morte && viuMorrer(p.id, morte) ? {morte:{capitulo:morte.capitulo, minuto:minutos(morte.momento), quando:morte.quando, local:morte.local}} : {})}];
+          ...(morte && viuMorrer(p.id, morte) ? {morte:{capitulo:morte.capitulo, minuto:minutos(morte.momento), quando:morte.quando, local:morte.local,
+            ...(morte.retorno ? {volta:minutos(morte.retorno.momento)} : {})}} : {})}];
       })),
     pontos:pontos.map(({id, nome, local_id, ponto, qualidade, capitulo}) => ({id, nome, registro_id:local_id, ponto, qualidade, capitulo})),
     visao_pes:rotas.visao_pes,
@@ -138,7 +139,7 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null, mortes = n
 async function lerAlmanaque(raiz, ate) {
   // saberes e nomes guardam o retrato e o nome de cada ficha em cada capítulo, para cada visão parar no seu.
   const almanaque = {lugares:new Map(), pistas:[], escritos:[], missoes:new Map(), saberes:new Map(), nomes:new Map(), jornada:null,
-    cenas:[], citacoes:[], perspectivas:new Map(), particulares:new Set(), mortes:[]};
+    cenas:[], citacoes:[], perspectivas:new Map(), particulares:new Set(), mortes:[], retornos:[]};
   const anotar = (mapa, titulo, valor) => mapa.set(norm(titulo), [...(mapa.get(norm(titulo)) ?? []), {capitulo:cap, ...valor}]);
   let cap;
   for (cap = 1; cap <= ate; cap++) {
@@ -156,6 +157,8 @@ async function lerAlmanaque(raiz, ate) {
     for (const [titulo, nome] of Object.entries(arquivo.nomes ?? {})) anotar(almanaque.nomes, titulo, {nome});
     // Mortes de personagens: o acontecimento em que caíram e, quando a crônica registra, as palavras que ficaram.
     for (const m of arquivo.mortes ?? []) almanaque.mortes.push({...m, capitulo:cap});
+    // Retornos: quem caiu e voltou; o acontecimento em que reaparece encerra o intervalo da morte.
+    for (const r of arquivo.retornos ?? []) almanaque.retornos.push({...r, capitulo:cap});
     // Prólogo e epílogo: cenas paralelas aos aventureiros. Citações: o que foi contado ou lembrado em cena.
     for (const tipo of ['prologo', 'epilogo']) for (const c of arquivo[tipo] ?? [])
       almanaque.cenas.push({capitulo:cap, tipo, titulo:c.titulo, quando:c.quando || null, local:doMundo(c.local) || null, texto:doMundo(c.texto)});
@@ -268,7 +271,10 @@ function darLugarAosPontos(destino, almanaque, fichas, cenas) {
 }
 
 // Depois de morrer, um personagem não presencia mais nada, nem o próprio sepultamento.
-const depoisDaMorte = (morte, episodio, ordem) => Boolean(morte) && (episodio > morte.capitulo || episodio === morte.capitulo && ordem > morte.ordem);
+// Quem volta (retorno registrado no almanaque) presencia de novo a partir do acontecimento em que reaparece.
+const depois = (marco, episodio, ordem, inclusive) => episodio > marco.capitulo || episodio === marco.capitulo && (inclusive ? ordem >= marco.ordem : ordem > marco.ordem);
+const depoisDaMorte = (morte, episodio, ordem) => Boolean(morte) && depois(morte, episodio, ordem, false)
+  && !(morte.retorno && depois(morte.retorno, episodio, ordem, true));
 
 // Mortes dos heróis até o capítulo: o acontecimento do mapa em que caíram dá o dia, a hora e o lugar.
 function mortesDosHerois(almanaque, jogadores, rotas) {
@@ -283,6 +289,15 @@ function mortesDosHerois(almanaque, jogadores, rotas) {
     mortes.set(pj.id, {capitulo:m.capitulo, evento:e.titulo, ordem:e.ordem, momento:{dia:e.dia, mes:e.mes, ano:e.ano, hora:e.hora + ':' + (e.minuto || 0)},
       quando:(e.data_texto ?? `${e.dia} de ${e.mes} de ${e.ano} CV`).replace(/\s*CV$/, '') + ', ' + (e.horario_texto ?? `${String(e.hora).padStart(2, '0')}h${String(e.minuto || 0).padStart(2, '0')}m`),
       local:String(e.local ?? '').split(',')[0].trim(), palavras:palavras || null});
+  }
+  for (const r of almanaque.retornos) {
+    const pj = jogadores.find(p => norm(p.titulo) === norm(r.personagem));
+    const morte = pj && mortes.get(pj.id);
+    if (!morte) throw Error('Retorno de quem não caiu: ' + r.personagem);
+    const e = rotas.eventos.find(x => x.episodio === r.capitulo && norm(x.titulo) === norm(r.evento));
+    if (!e) throw Error('Retorno sem o acontecimento no mapa: ' + r.evento);
+    if (!depois(morte, e.episodio, e.ordem, false)) throw Error('Retorno antes da morte: ' + r.personagem);
+    morte.retorno = {capitulo:r.capitulo, ordem:e.ordem, momento:{dia:e.dia, mes:e.mes, ano:e.ano, hora:e.hora + ':' + (e.minuto || 0)}};
   }
   return mortes;
 }
@@ -300,7 +315,8 @@ function heroi(pj, rotas, eventos, almanaque, mestre, morte, viveu) {
     .filter(c => c.envolvidos.some(e => norm(e) === nome))
     .sort((a, b) => a.capitulo - b.capitulo || String(a.quando).localeCompare(String(b.quando), 'pt', {numeric:true}));
   return {id:pj.id, nome:pj.titulo, retrato:retratoAte(almanaque, pj.titulo, capitulos.at(-1) ?? 0), capitulos,
-    ...(morte ? {morte:{capitulo:morte.capitulo, quando:morte.quando, local:morte.local, evento:morte.evento, palavras:morte.palavras}} : {}),
+    // Quem voltou não tem memorial nem diário encerrado: a queda fica nos marcos do mapa.
+    ...(morte && !morte.retorno ? {morte:{capitulo:morte.capitulo, quando:morte.quando, local:morte.local, evento:morte.evento, palavras:morte.palavras}} : {}),
     caminho:{pes:Math.round(pes), dias:dias.size, lugares:lugares.size},
     combates:combates.map(({registro_id, capitulo, titulo, quando, local, situacao}) => ({registro_id, capitulo, titulo, quando, local, situacao})),
     acontecimentos:eventos.filter(presente).length};
