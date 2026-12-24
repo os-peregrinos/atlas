@@ -447,10 +447,25 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false, retrato
     const centro = centroDoGrupo(alvo, visao?.mapa?.personagens, tempo);
     if (!centro) return;
     // O centro é o da parte do mapa que a barra do tempo e os retratos não cobrem.
+    mapa.easeTo({center:centro, offset:deslocamentoLivre(), ...(ligando ? {zoom:Math.max(mapa.getZoom(), ZOOM_AO_SEGUIR), duration:700} : {duration:300})});
+  }
+
+  // Ir até um personagem: o mapa voa até ele no zoom da vila, com as construções em volta, no centro da parte livre.
+  const ZOOM_DE_PERTO = 17;
+  function irAte(id) {
+    if (ocultos.delete(id)) { filtrarLinha(); desenharTempo(); }
+    if (seguindo()) definirSeguir(false);
+    const pos = posicoes?.get(id);
+    if (!pos) return;
+    const centro = centroDoGrupo(new Map([[id, pos]]), visao?.mapa?.personagens, tempo);
+    if (!centro) return;
+    mapa.flyTo({center:centro, offset:deslocamentoLivre(), zoom:Math.max(mapa.getZoom(), ZOOM_DE_PERTO), duration:1100, essential:true});
+  }
+  function deslocamentoLivre() {
     const caixa = quadro.getBoundingClientRect();
     const embaixo = Math.max(0, caixa.bottom - barra.getBoundingClientRect().top);
     const esquerda = retratos.hidden ? 0 : Math.max(0, retratos.getBoundingClientRect().right - caixa.left);
-    mapa.easeTo({center:centro, offset:[esquerda / 2, -embaixo / 2], ...(ligando ? {zoom:Math.max(mapa.getZoom(), ZOOM_AO_SEGUIR), duration:700} : {duration:300})});
+    return [esquerda / 2, -embaixo / 2];
   }
 
   function desenharPinos() {
@@ -473,12 +488,19 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false, retrato
       const img = retratoDe?.(p.nome);
       if (img && !/mystery-man/.test(img)) { const foto = criar('img'); foto.src = img; foto.alt = ''; rosto.append(foto); }
       else rosto.append(criar('span', 'inicial', p.nome.trim()[0]));
+      // Um clique segue (ou abre o memorial); dois cliques vão até o personagem, de perto. O clique espera um instante
+      // para não seguir e logo desligar quando são dois.
+      let espera = 0;
       rosto.onclick = () => {
-        if (morreuAte(p, tempo)) { abrirMemorial(id); return; }
-        const mesmo = seguindo() && alvoSeguido === id;
-        alvoSeguido = mesmo ? null : id;
-        if (mesmo) definirSeguir(false); else { ocultos.delete(id); definirSeguir(true); }
+        clearTimeout(espera);
+        espera = setTimeout(() => {
+          if (morreuAte(p, tempo)) { abrirMemorial(id); return; }
+          const mesmo = seguindo() && alvoSeguido === id;
+          alvoSeguido = mesmo ? null : id;
+          if (mesmo) definirSeguir(false); else { ocultos.delete(id); definirSeguir(true); }
+        }, 260);
       };
+      rosto.ondblclick = () => { clearTimeout(espera); irAte(id); };
       const nome = criar('div', 'nome-retrato');
       nome.append(criar('b', '', p.nome.split(' ')[0]), criar('small', 'estado-retrato'));
       const olho = criar('button', 'olho'); olho.type = 'button';
@@ -496,7 +518,8 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false, retrato
     item.querySelector('b').textContent = (morto ? '† ' : '') + p.nome.split(' ')[0];
     item.querySelector('.estado-retrato').textContent = morto ? 'Memorial' : oculto ? 'Oculto' : seguido ? 'Seguindo' : '';
     const rosto = item.querySelector('.rosto');
-    rosto.title = morto ? p.nome + ' caiu em ' + p.morte.local + ', ' + p.morte.quando + '. Abrir o memorial' : 'Seguir ' + p.nome;
+    rosto.title = (morto ? p.nome + ' caiu em ' + p.morte.local + ', ' + p.morte.quando + '. Abrir o memorial' : 'Seguir ' + p.nome)
+      + ' (dois cliques: ir até ' + p.nome.split(' ')[0] + ')';
     rosto.setAttribute('aria-label', rosto.title);
     const olho = item.querySelector('.olho');
     olho.replaceChildren(icone(oculto ? 'fa-eye-slash' : 'fa-eye'));
