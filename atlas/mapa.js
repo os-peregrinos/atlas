@@ -36,9 +36,12 @@ function interfaceMapa(raiz) {
         <button class="mundo" title="Ver o mundo inteiro">${icones.mundo}<span>Mundo</span></button>
       </nav>
       <nav class="grupo-menu ferramentas" aria-label="Ferramentas">
-        <button class="medir" aria-pressed="false" title="Medir distâncias e tempo de viagem" disabled>${icones.corda}<span>Corda de medir</span></button>
-        <button class="camadas" aria-expanded="false" title="Escolher o que aparece no mapa">${icones.lentes}<span>Lentes</span></button>
-        <button class="tela" title="Tela cheia" aria-label="Tela cheia">${icones.tela}</button>
+        <button class="abrir-ferramentas" aria-expanded="false" aria-haspopup="menu" title="Corda de medir, lentes e tela cheia">${icones.ferramentas}<span>Ferramentas</span></button>
+        <div class="menu-ferramentas" role="menu" hidden>
+          <button class="medir" role="menuitemcheckbox" aria-pressed="false" title="Medir distâncias e tempo de viagem" disabled>${icones.corda}<span>Corda de medir</span></button>
+          <button class="camadas" role="menuitem" aria-expanded="false" title="Escolher o que aparece no mapa">${icones.lentes}<span>Lentes</span></button>
+          <button class="tela" role="menuitem" title="Tela cheia">${icones.tela}<span>Tela cheia</span></button>
+        </div>
       </nav>
     </header>
     <div class="regua" hidden><span class="total"></span><button class="desfazer">Desfazer</button>
@@ -119,6 +122,23 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       else await raiz.requestFullscreen();
     } catch { estado.textContent = 'Tela cheia indisponível neste navegador.'; }
   };
+  // Menu de ferramentas: abre e fecha no botão, fecha ao escolher, com Esc ou ao clicar fora.
+  const abrirFerramentas = obter('.abrir-ferramentas'), menuFerramentas = obter('.menu-ferramentas');
+  const mostrarFerramentas = aberto => { menuFerramentas.hidden = !aberto; abrirFerramentas.setAttribute('aria-expanded', String(aberto)); };
+  abrirFerramentas.onclick = () => mostrarFerramentas(menuFerramentas.hidden);
+  menuFerramentas.addEventListener('click', () => mostrarFerramentas(false), {signal});
+  raiz.addEventListener('pointerdown', e => { if (!e.target.closest('.ferramentas')) mostrarFerramentas(false); }, {signal});
+  raiz.addEventListener('keydown', e => { if (e.key === 'Escape' && !menuFerramentas.hidden) { e.stopPropagation(); mostrarFerramentas(false); abrirFerramentas.focus(); } }, {signal});
+  // Modo foco: cinco segundos sem mexer o mouse, o HUD se recolhe e fica só o mapa, a hora e o acontecimento.
+  // Não se recolhe com um painel, menu ou campo em uso, nem com o mouse parado sobre o próprio HUD.
+  let quieto = 0;
+  const emUso = () => raiz.querySelector('.codice, aside:not([hidden]), .menu-ferramentas:not([hidden]), .regua:not([hidden]), .legenda-mapa:not([hidden]), .ficha-info:not([hidden]), header:hover, .linha-tempo:hover')
+    || document.activeElement?.matches?.('input:not([type=range]), select, textarea') && raiz.contains(document.activeElement);
+  const adormecer = () => { if (emUso()) acordar(); else raiz.classList.add('hud-quieto'); };
+  const acordar = () => { raiz.classList.remove('hud-quieto'); clearTimeout(quieto); quieto = setTimeout(adormecer, 5000); };
+  for (const evento of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focusin']) raiz.addEventListener(evento, acordar, {signal, passive:true});
+  signal.addEventListener('abort', () => clearTimeout(quieto));
+  acordar();
   obter('.camadas').onclick = e=>{
     const painel = obter('aside');
     painel.hidden = !painel.hidden;

@@ -61,6 +61,8 @@ export function estiloDeToril(base) {
       passos:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       lacunas:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       personagens:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
+      rastro:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
+      pulso:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       campanha:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
       entidades:{type:'geojson',tolerance:0,maxzoom:22,data:{type:'FeatureCollection',features:[]}},
       medicao:{type:'geojson',data:{type:'FeatureCollection',features:[]}},
@@ -332,6 +334,11 @@ export function estiloDeToril(base) {
       {id:'nomes-vila',type:'symbol',source:'lugares',minzoom:16.25,filter:['==',['get','local'],true],layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','right','bottom','left'],'text-radial-offset':.8,'text-size':['interpolate',['linear'],['zoom'],16.25,11,18,13]},paint:{'text-color':'#4c301f','text-halo-color':'#fff2d7','text-halo-width':1.3}},
       // Pinos dos personagens (pinos.js): anel escuro e borda clara para qualquer cor aparecer; o pino do grupo é
       // maior e mostra quantos estão juntos; quem caiu fica esmaecido, com a cruz no nome.
+      // Rastro curto (os últimos minutos de cada personagem, cada vez mais forte) e o pulso do lugar de um acontecimento.
+      {id:'rastro-curto',type:'line',source:'rastro',minzoom:6,layout:{'line-cap':'round','line-join':'round'},
+        paint:{'line-color':['get','cor'],'line-opacity':['get','alfa'],'line-width':['interpolate',['linear'],['zoom'],8,2.5,16,6]}},
+      {id:'pulso-cena',type:'circle',source:'pulso',minzoom:6,
+        paint:{'circle-radius':['get','r'],'circle-color':'rgba(0,0,0,0)','circle-stroke-color':'#fff4d3','circle-stroke-width':3,'circle-stroke-opacity':['get','alfa']}},
       {id:'grupo-halo',type:'circle',source:'personagens',minzoom:6,
         paint:{'circle-color':'#2b2a1f','circle-opacity':['case',['==',['get','morto'],true],.45,.8],'circle-blur':.15,
           'circle-radius':['interpolate',['linear'],['zoom'],6,['case',['has','grupo'],10,6],11,['case',['has','grupo'],13.5,9.5],17,['case',['has','grupo'],14.5,10.5]]}},

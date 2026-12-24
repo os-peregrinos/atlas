@@ -94,11 +94,21 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null, mortes = n
   // A régua cobre os percursos e os acontecimentos, para nenhum marco ficar fora dela.
   const horas = [...trechos.flatMap(t => [minutos(t.inicio.momento), minutos(t.fim.momento)]), ...eventos.map(e => minutos(momentoDo(e)))];
   const viuMorrer = (id, morte) => !nomeJogador || id === nomeJogador || eventos.some(e => e.episodio === morte.capitulo && norm(e.titulo) === norm(morte.evento));
+  const comRastro = jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)));
+  // Pino do acontecimento: o do lugar mais específico do campo local que tem pino, do mesmo capítulo se houver.
+  const pinoDo = e => {
+    for (const parte of (e.local ?? '').split(',').map(x => norm(x).trim()).filter(Boolean)) {
+      const achados = pontos.filter(p => norm(p.nome) === parte && (p.capitulo ?? 0) <= e.episodio);
+      const pino = achados.find(p => p.capitulo === e.episodio) ?? achados.sort((a, b) => (b.capitulo ?? 0) - (a.capitulo ?? 0))[0];
+      if (pino) return pino.id;
+    }
+    return null;
+  };
   return {
     unidade:'pes_e_milhas',
     inicio:Math.min(...horas), fim:Math.max(...horas),
     dia:base ? {dia:base.dia, mes:base.mes, ano:base.ano} : null,
-    personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
+    personagens:Object.fromEntries(comRastro
       .map((p, i) => {
         const morte = mortes.get(p.id);
         return [p.id, {nome:p.titulo, cor:rotas.cores?.[p.titulo] ?? cores[i % cores.length],
@@ -115,7 +125,8 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null, mortes = n
       inicio:minutos(inicio.momento), fim:minutos(fim.momento)})),
     eventos:eventos.map(e => {
       const comum = jogador && e.regra?.reservado_a && !e.regra.reservado_a.includes(jogador.titulo);
-      return {ordem:e.ordem, capitulo:e.episodio, titulo:comum && e.regra.titulo_comum || e.titulo, minuto:minutos(momentoDo(e)), local:e.local, resumo:comum ? e.regra.resumo_comum : e.resumo};
+      return {ordem:e.ordem, capitulo:e.episodio, titulo:comum && e.regra.titulo_comum || e.titulo, minuto:minutos(momentoDo(e)), local:e.local, resumo:comum ? e.regra.resumo_comum : e.resumo,
+        ponto:pinoDo(e), quem:comRastro.filter(p => norm(e.envolvidos).includes(norm(p.titulo))).map(p => p.id)};
     })
   };
 }

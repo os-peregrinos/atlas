@@ -47,7 +47,9 @@ export function posicoesEm(trechos, t, raio) {
 }
 
 export function horaTexto(minutos) {
-  return String(Math.floor(minutos / 60) % 24).padStart(2, '0') + ':' + String(Math.round(minutos % 60)).padStart(2, '0');
+  // Arredonda antes de separar horas e minutos: 3h59,6 vira 04:00, nunca 03:60.
+  const m = Math.round(minutos);
+  return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
 
 export function distanciaTexto(pes) {

@@ -14,7 +14,8 @@ export const metrosPorPixel = (zoom, latitude, raio) => 2 * Math.PI * raio * Mat
 
 const chaveDe = ponto => ponto.map(n => n.toFixed(5)).join();
 export const morreuAte = (personagem, minuto) => Number.isFinite(personagem?.morte?.minuto) && minuto >= personagem.morte.minuto;
-const nomeNoPino = (personagem, minuto) => (morreuAte(personagem, minuto) ? '✝ ' : '') + personagem.nome;
+// No mapa, a adaga (†): a fonte do mapa só traz a faixa de pontuação dela, não a da cruz ✝.
+const nomeNoPino = (personagem, minuto) => (morreuAte(personagem, minuto) ? '† ' : '') + personagem.nome;
 
 // posicoes: Map id -> {ponto, estado}. Devolve as feições do mapa.
 export function pinosDosPersonagens(posicoes, personagens, {minuto, zoom, raio, aberto = null}) {

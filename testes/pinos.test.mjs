@@ -32,7 +32,7 @@ test('depois da morte o personagem fica onde caiu, esmaecido e com a cruz no nom
   const depois = pinosDosPersonagens(posicoes, personagens, {minuto:100, zoom:17, raio}).find(p => p.properties.id === 'b');
   assert.equal(antes.properties.morto, false);
   assert.equal(depois.properties.morto, true);
-  assert.equal(depois.properties.nome, '✝ Beto Beta');
+  assert.equal(depois.properties.nome, '† Beto Beta');
   const grupo = pinosDosPersonagens(posicoes, personagens, {minuto:100, zoom:12, raio}).find(p => p.properties.grupo);
-  assert.equal(grupo.properties.nome, 'Ana · ✝ Beto');
+  assert.equal(grupo.properties.nome, 'Ana · † Beto');
 });

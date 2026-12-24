@@ -15,7 +15,17 @@ export function periodoDoDia(minutos) {
   return {nome, icone};
 }
 
-export function controleDeTempo({rotulo, intervalo = 110, passo = 1}) {
+// Quanto está escuro, de 0 (dia) a 1 (noite), com a alvorada e o crepúsculo em rampa.
+export function escuridao(minutos) {
+  const m = ((minutos % 1440) + 1440) % 1440;
+  if (m < 300 || m >= 1200) return 1;
+  if (m < 420) return 1 - (m - 300) / 120;
+  if (m >= 1080) return (m - 1080) / 120;
+  return 0;
+}
+
+// suave: a régua anda a cada quadro, com frações de valor (a campanha); sem ele, um passo inteiro por intervalo (viagens).
+export function controleDeTempo({rotulo, intervalo = 110, passo = 1, suave = false}) {
   const raiz = criar('div', 'controle-tempo');
   const jogar = criar('button', 'jogar');
   jogar.type = 'button';
@@ -26,28 +36,42 @@ export function controleDeTempo({rotulo, intervalo = 110, passo = 1}) {
   const faixa = criar('input');
   faixa.type = 'range';
   faixa.min = faixa.max = faixa.value = '0';
-  faixa.step = '1';
+  faixa.step = suave ? 'any' : '1';
   faixa.setAttribute('aria-label', rotulo);
   raiz.append(jogar, saida, faixa);
 
   // ritmo: valores avançados a cada passo do relógio; limite: onde a reprodução para (o fim da régua, ou o fim de um dia).
   let cronometro = null, ritmo = passo, limite = null;
+  const soltar = () => { if (cronometro !== null) (suave ? cancelAnimationFrame : clearInterval)(cronometro); };
   const alvo = () => Math.min(Number(faixa.max), limite ?? Infinity);
   const fim = () => Number(faixa.value) >= alvo();
   function parar() {
-    clearInterval(cronometro);
+    soltar();
     cronometro = null;
     limite = null;
     jogar.textContent = '▶';
     jogar.title = 'Reproduzir';
   }
   function tocar({de = null, ate = null} = {}) {
-    clearInterval(cronometro);
+    soltar();
     limite = ate;
     if (de !== null) { faixa.value = de; faixa.dispatchEvent(new Event('input')); }
     else if (fim()) faixa.value = faixa.min;
     jogar.textContent = '⏸';
     jogar.title = 'Pausar';
+    if (suave) {
+      // O mesmo ritmo do modo por passos (ritmo a cada intervalo), distribuído pelos quadros.
+      let antes = performance.now();
+      const quadro = agora => {
+        const avanco = (agora - antes) / intervalo * ritmo;
+        antes = agora;
+        faixa.value = Math.min(alvo(), Number(faixa.value) + avanco);
+        faixa.dispatchEvent(new Event('input'));
+        if (fim()) parar(); else cronometro = requestAnimationFrame(quadro);
+      };
+      cronometro = requestAnimationFrame(quadro);
+      return;
+    }
     const meu = cronometro = setInterval(() => {
       if (cronometro !== meu) return;
       faixa.value = Math.min(alvo(), Number(faixa.value) + ritmo);

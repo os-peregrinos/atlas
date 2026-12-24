@@ -317,6 +317,28 @@ test('todo pino abre um lugar para quem passou por ele, só com o que a pessoa v
   assert.ok(!JSON.stringify(r.personagens).includes('Segredo do vale'), 'a anotação com hora aproximada não vaza pelo pino');
 });
 
+test('cada acontecimento do mapa diz quem estava nele e, se houver, o pino do lugar mais específico', async () => {
+  const raiz = await montar();
+  const rota = join(raiz, 'campanha/cartografia/rotas');
+  const momento = hora => ({dia:1, mes:'Tarsakh', ano:1, hora});
+  const trecho = (id, personagens, h0, h1) => ({id, personagens, de:null, para:'ponte', inicio:{momento:momento(h0)}, fim:{momento:momento(h1)},
+    caminho:[[0,0],[0.001,0]], distancia:{valor:300, unidade:'pes', qualidade:'citada'}, ritmo:'normal', modo:'a_pe', tipo_via:'estrada', terreno:'x', fonte:'x'});
+  await writeFile(join(rota, 'ep01.json'), JSON.stringify({cartografia:{areas:[], arvores:[]},
+    pontos:{ponte:{nome:'Ponte', ponto:[0.001,0], qualidade:'citada', base:'b'}}, trechos:[trecho('t1', ['pj_a', 'pj_b'], '07:00', '07:30')]}));
+  const cena = (ordem, titulo, hora, envolvidos, local) => ({ordem, titulo, dia:1, mes:'Tarsakh', ano:1, hora, minuto:0, envolvidos, local, resumo:titulo});
+  await writeFile(join(rota, 'ep01-eventos.json'), JSON.stringify({eventos:[cena(1, 'Na ponte', 8, 'Ana Alfa, Beto Beta', 'Ponte, Vale Verde'),
+    cena(2, 'Na estrada', 9, 'Beto Beta', 'Estrada do vale')]}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const [ponte, estrada] = r.mapa.eventos;
+  assert.equal(ponte.ponto, r.mapa.pontos.find(p => p.nome === 'Ponte').id);
+  assert.deepEqual(ponte.quem, ['pj_a', 'pj_b']);
+  assert.equal(estrada.ponto, null, 'sem pino do lugar, o pulso vai ao meio de quem estava lá');
+  assert.deepEqual(estrada.quem, ['pj_b']);
+  const beto = r.personagens.find(p => p.id === 'pj_b');
+  assert.deepEqual(beto.mapa.eventos.map(e => e.quem), [['pj_a', 'pj_b'], ['pj_b']]);
+  assert.ok(beto.mapa.eventos.every(e => e.quem.every(id => id in beto.mapa.personagens)), 'quem estava fica só entre os personagens daquele diário');
+});
+
 test('cada personagem usa a cor fixa da campanha, e quem não tem cor recebe uma da paleta',async()=>{
   const raiz = await montar();
   await writeFile(join(raiz, 'campanha/cartografia/cores.json'), JSON.stringify({personagens:{'Beto Beta':'#123456'}}));
