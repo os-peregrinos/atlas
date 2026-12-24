@@ -81,7 +81,16 @@ export function feitos(codice, mapa = null) {
     .map(f => primeiraBatalha(f)).sort((a, b) => (a.capitulo ?? 0) - (b.capitulo ?? 0)).map(b => ({quando:b.quando})));
   contar('nomes', codice.fichas.filter(f => f.revelado).sort((a, b) => a.revelado.capitulo - b.revelado.capitulo)
     .map(f => ({quando:'Capítulo ' + romano(f.revelado.capitulo)})));
-  return saida;
+  // Marcos da história: cada um nomeia o que aconteceu (a batalha vencida, o escrito lido, o nome descoberto, a missão
+  // cumprida), em ordem de capítulo. Vêm depois dos de contagem e só do que esta visão tem.
+  const narrativo = (id, icone, titulo, texto, quando, capitulo) => ({id:'historia-' + id, grupo:'narrativo', icone, titulo, texto, quando, capitulo:capitulo ?? 0});
+  const historia = [
+    ...codice.fichas.filter(f => f.categoria === 'combate').map(f => narrativo(f.id, 'fa-shield-halved', 'Sobreviveu: ' + f.nome, 'Saiu de pé desta batalha.', f.primeira, f.historico[0]?.episodio)),
+    ...codice.fichas.filter(f => f.escrito?.texto).map(f => narrativo(f.id, 'fa-feather', 'Leu: ' + f.nome, 'Conhece as palavras deste escrito.', f.escrito.capitulo ? 'Capítulo ' + romano(f.escrito.capitulo) : '', f.escrito.capitulo)),
+    ...codice.fichas.filter(f => f.revelado).map(f => narrativo(f.id, 'fa-mask', 'Descobriu: ' + f.nome, 'Antes, ' + f.revelado.antes + '.', 'Capítulo ' + romano(f.revelado.capitulo), f.revelado.capitulo)),
+    ...codice.fichas.filter(f => f.categoria === 'missao' && cumprida(f)).map(f => narrativo(f.id, 'fa-flag-checkered', 'Cumpriu: ' + f.nome, f.situacao, f.primeira, f.historico[0]?.episodio))
+  ].sort((a, b) => a.capitulo - b.capitulo);
+  return [...saida, ...historia];
 }
 
 // Cartão do chat: HTML com o texto escapado. Só leva o que quem compartilha está vendo.

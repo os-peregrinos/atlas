@@ -25,7 +25,6 @@ const desenhos = {
   'padrao-campo': c => tufos(c, [[12, 16], [40, 26], [22, 46], [52, 56]], '#858a50'),
   'padrao-plantio': c => { c.strokeStyle = '#7f9648'; c.lineWidth = 2; c.lineCap = 'round'; c.setLineDash([.1, 5.2]); c.beginPath(); for (let y = 6; y < 64; y += 10.6) { c.moveTo(3, y); c.lineTo(61, y); } c.stroke(); }
 };
-export const PADROES = Object.keys(desenhos);
 
 export function registrarPadroes(mapa) {
   mapa.on('styleimagemissing', ({id}) => {

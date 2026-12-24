@@ -2,7 +2,7 @@ import { planoLocal as plano } from './nucleo.js';
 import { ruido, dentro, recortar, texturas, copasDaMata, barranco, mouroes, juntasDoMuro, encolher, maiorLado, parede, cobertura, desfiar,
   aoLado, tracejar, percorrer, distanciaDaLinha, suavizarAberta, semear, pedra, tufo } from './texturas.js';
 // Formas e paleta compartilhadas pelas plataformas do Atlas.
-export const CORES_ATLAS = ['#ffbf75', '#ff907e', '#9fbaff', '#eca6e9', '#80deaf'];
+export const CORES_ATLAS = ['#c09a5b', '#b07062', '#7a92b8', '#a7849e', '#6f9a86'];
 
 // Copa em lóbulos, como a árvore desenhada à mão: reentrâncias agudas entre lóbulos redondos.
 export function contornoDeCopa(centro, raio, proporcao = 1, lobulos = 7) {

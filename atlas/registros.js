@@ -6,6 +6,7 @@ import { criar, icone, botao, romano, origemDaPista } from './dom.js';
 import { quadroDe } from './investigacao.js';
 import { montarHeroi, montarSessao, desenharHeroi, desenharSessao, ultimaSessao, desenharUltimaSessao } from './heroi.js';
 import { paginar, juntar, resumo } from './paginas.js';
+import { fiosEmAberto, quemSabe, holofote, montarAlbum, ultimaVez } from './mesa.js';
 export { romano };
 const chave = 'diario';
 const rotulos = Object.fromEntries(Object.entries(tipos).map(([k, t]) => [k, t.rotulo]));
@@ -208,17 +209,43 @@ export function cartaoJornada(raiz, jornada, acoes = {}, cenas = [], alheio = fa
     criar('h3', '', 'Capítulo ' + romano(jornada.capitulo) + (jornada.titulo ? ' · ' + jornada.titulo : '')));
   topo.append(selo, titulos);
   cartao.append(topo);
+  // Cartas de abertura: o capítulo em cinco cartões curtos; cada um leva à sua parte, que continua inteira logo abaixo.
+  const u = visao ? ultimaSessao(montarCodice(visao.registros, {ateEpisodio:visao.ate_episodio}), visao) : null;
+  const cartas = criar('div', 'cartas-abertura');
+  const carta = (ic, rotulo, texto, alvo) => {
+    if (!texto) return;
+    const b = botao('carta-abertura', icone(ic));
+    const t = criar('span', 'texto'); t.append(criar('small', '', rotulo), criar('b', '', texto));
+    b.append(t);
+    b.title = texto;
+    b.onclick = () => cartao.querySelector(alvo)?.scrollIntoView({behavior:'smooth', block:'start'});
+    cartas.append(b);
+  };
+  const pergunta = acoes.pergunta?.texto ? acoes.pergunta : null;
+  carta('fa-circle-question', 'O mestre pergunta', pergunta?.texto, '.pergunta-mestre');
+  carta('fa-campground', 'Onde ficamos', jornada.estado ? jornada.estado.split(/(?<=[.!?])\s/)[0] : '', '.parte-estado');
+  carta('fa-feather', 'Um momento', u?.vividos.at(-1)?.titulo, '.ultima-sessao');
+  carta('fa-magnifying-glass', 'Descobertas', u?.descobertas.length ? u.descobertas.length + (u.descobertas.length === 1 ? ' pista nova' : ' pistas novas') : '', '.ultima-sessao');
+  carta('fa-user', 'Rostos', u?.conhecidos.filter(c => c.categoria === 'npc').length ? u.conhecidos.filter(c => c.categoria === 'npc').map(c => c.nome).slice(0, 3).join(', ') : '', '.ultima-sessao');
+  carta('fa-route', 'O que vem', jornada.gancho ? jornada.gancho.split(/(?<=[.!?])\s/)[0] : '', '.parte-gancho');
+  if (cartas.children.length) cartao.append(cartas);
+  if (pergunta) {
+    const bloco = criar('section', 'pergunta-mestre');
+    const h = criar('h4'); h.append(icone('fa-circle-question'), criar('span', '', 'O mestre pergunta'));
+    bloco.append(h, criar('p', '', pergunta.texto));
+    cartao.append(bloco);
+  }
   const abertura = doCapitulo('prologo');
   if (abertura.length) cartao.append(enquantoIsso(abertura, 'Enquanto isso, longe dali…', alheio));
   for (const [chave, rotulo, ic] of [['estado', 'Onde ficamos', 'fa-campground'], ['pontas', 'O que segue sem resposta', 'fa-circle-question'],
     ['gancho', 'O que vem a seguir', 'fa-route']]) {
     if (!jornada[chave]) continue;
-    const parte = criar('section');
+    const parte = criar('section', 'parte-' + chave);
     const h = criar('h4'); h.append(icone(ic), criar('span', '', rotulo));
     parte.append(h, criar('p', '', jornada[chave]));
     cartao.append(parte);
   }
-  if (visao) desenharUltimaSessao(cartao, ultimaSessao(montarCodice(visao.registros, {ateEpisodio:visao.ate_episodio}), visao));
+  if (u) desenharUltimaSessao(cartao, u);
   const encerramento = doCapitulo('epilogo');
   if (encerramento.length) cartao.append(enquantoIsso(encerramento, 'E, enquanto isso…', alheio));
   const rodape = criar('div', 'jornada-rodape');
@@ -293,7 +320,9 @@ export function montarRegistros(raiz, visao, extras = {}) {
   // Heróis da visão: o próprio (jogador), os dois do diário conjunto ou todos (mestre).
   const herois = visao.herois ?? (visao.heroi ? [visao.heroi] : []);
   const sessao = visao.tipo === 'mestre' ? montarSessao(codice, visao) : null;
-  let categoria = null, trilha = [], heroiAberto = null;
+  const album = montarAlbum(codice, visao);
+  const quadroPessoal = quadroDe(extras.quadro);
+  let categoria = null, trilha = [], heroiAberto = null, abaMesa = 'proxima', mesaSoNinguem = false, mesaCapitulo = null;
   function desenharHerois() {
     const pagina = criar('div', 'pagina');
     const proprio = visao.tipo !== 'mestre';
@@ -318,7 +347,11 @@ export function montarRegistros(raiz, visao, extras = {}) {
       const corpo = criar('div', '');
       desenharHeroi(corpo, montarHeroi(h, codice, {ator, proprio:proprio && herois.length === 1}),
         {abrir:id => abrir(id, true), abrirAtor:ator?.abrir});
-      if (proprio && herois.length === 1) desenharUltimaSessao(corpo, ultimaSessao(codice, visao), {abrir:id => abrir(id, true)});
+      if (proprio && herois.length === 1) {
+        const pergunta = perguntaDoMestre();
+        if (pergunta) corpo.prepend(pergunta);
+        desenharUltimaSessao(corpo, ultimaSessao(codice, visao), {abrir:id => abrir(id, true)});
+      }
       pagina.append(corpo);
     }
     grade.replaceChildren(pagina);
@@ -326,10 +359,11 @@ export function montarRegistros(raiz, visao, extras = {}) {
   const pintar = () => {
     const presentes = ordemCodice.filter(c => codice.fichas.some(f => f.categoria === c));
     const especiais = {heroi:{rotulo:visao.tipo === 'mestre' ? 'Heróis' : 'Herói', icone:'fa-user-shield', qtd:herois.length},
-      sessao:{rotulo:'Sessão', icone:'fa-dice-d20', qtd:sessao?.missoes.length ?? 0},
+      sessao:{rotulo:'Mesa', icone:'fa-dice-d20', qtd:sessao?.missoes.length ?? 0},
+      album:{rotulo:'Álbum', icone:'fa-images', qtd:album.length},
       paralelas:{rotulo:'Enquanto isso', icone:'fa-eye', qtd:paralelas.length},
       feitos:{rotulo:'Feitos', icone:'fa-medal', qtd:conquistas.length}};
-    const opcoes = [...(herois.length ? ['heroi'] : []), ...(sessao ? ['sessao'] : []), null, ...presentes, ...(paralelas.length ? ['paralelas'] : []), ...(conquistas.length ? ['feitos'] : [])];
+    const opcoes = [...(herois.length ? ['heroi'] : []), ...(sessao ? ['sessao'] : []), null, ...presentes, ...(paralelas.length ? ['paralelas'] : []), ...(album.length ? ['album'] : []), ...(conquistas.length ? ['feitos'] : [])];
     filtros.replaceChildren(...opcoes.map(c => {
       const e = especiais[c];
       const qtd = e ? e.qtd : codice.fichas.filter(f => !f.pertence_a && (c ? f.categoria === c : f.categoria !== 'missao')).length;
@@ -342,13 +376,17 @@ export function montarRegistros(raiz, visao, extras = {}) {
       b.onclick = () => { categoria = c; pintar(); };
       return b;
     }));
+    if (categoria === 'album') { desenharAlbum(); return; }
     if (categoria === 'feitos') {
-      grade.replaceChildren(...conquistas.map(x => {
+      let grupoFeito = null;
+      grade.replaceChildren(...conquistas.flatMap(x => {
+        const cabeca = x.grupo === 'narrativo' && grupoFeito !== 'narrativo' ? [criar('h5', 'grupo-cartas', 'Marcos da história')] : [];
+        grupoFeito = x.grupo;
         const carta = criar('div', 'carta feito');
         const s = criar('span', 'selo medalha'); s.append(icone(x.icone));
         const texto = criar('span', 'texto'); texto.append(criar('b', '', x.titulo), criar('small', '', [x.texto, x.quando].filter(Boolean).join(' · ')));
         carta.append(s, texto);
-        return carta;
+        return [...cabeca, carta];
       }));
       return;
     }
@@ -366,12 +404,7 @@ export function montarRegistros(raiz, visao, extras = {}) {
       return;
     }
     if (categoria === 'heroi') { desenharHerois(); return; }
-    if (categoria === 'sessao') {
-      const alvo = criar('div', 'pagina');
-      desenharSessao(alvo, sessao, {abrir:id => abrir(id, true)});
-      desenharUltimaSessao(alvo, ultimaSessao(codice, visao), {abrir:id => abrir(id, true)});
-      grade.replaceChildren(alvo); return;
-    }
+    if (categoria === 'sessao') { desenharMesa(); return; }
     const vistas = procurar(codice, busca.value, categoria).filter(f => f.categoria !== 'missao' && (!f.pertence_a || busca.value.trim()))
       .sort((a, b) => ordemCodice.indexOf(a.categoria)-ordemCodice.indexOf(b.categoria) || a.nome.localeCompare(b.nome, 'pt'));
     let grupoAtual = null;
@@ -407,6 +440,151 @@ export function montarRegistros(raiz, visao, extras = {}) {
     }
   };
 
+  // Pergunta que o mestre deixou para a próxima sessão: o jogador a lê; o mestre a escreve na Mesa.
+  function perguntaDoMestre() {
+    const p = extras.pergunta?.ler?.();
+    if (!p?.texto) return null;
+    const bloco = criar('section', 'pergunta-mestre');
+    const h = criar('h4'); h.append(icone('fa-circle-question'), criar('span', '', 'O mestre pergunta' + (p.capitulo ? ' · Capítulo ' + romano(p.capitulo) : '')));
+    bloco.append(h, criar('p', '', p.texto));
+    return bloco;
+  }
+  // Mesa do mestre, em abas para não jogar tudo de uma vez: a próxima sessão, os fios em aberto, quem sabe o quê e o holofote.
+  function desenharMesa() {
+    const pagina = criar('div', 'pagina mesa');
+    const abas = criar('div', 'abas-mesa');
+    for (const [id, nome, ic] of [['proxima', 'Próxima sessão', 'fa-dice-d20'], ['fios', 'Fios em aberto', 'fa-circle-question'],
+      ['saber', 'Quem sabe o quê', 'fa-user-secret'], ['holofote', 'Holofote', 'fa-lightbulb']]) {
+      const b = botao('aba-mesa', icone(ic), criar('span', '', nome));
+      b.setAttribute('aria-pressed', String(abaMesa === id));
+      b.onclick = () => { abaMesa = id; desenharMesa(); };
+      abas.append(b);
+    }
+    const corpo = criar('div', 'corpo-mesa');
+    pagina.append(abas, corpo);
+    grade.replaceChildren(pagina);
+    const ir = id => abrir(id, true);
+    if (abaMesa === 'proxima') {
+      desenharSessao(corpo, sessao, {abrir:ir});
+      if (extras.pergunta?.gravar) {
+        const atual = extras.pergunta.ler() ?? {};
+        const editor = criar('section', 'pergunta-mestre editor');
+        const h = criar('h4'); h.append(icone('fa-circle-question'), criar('span', '', 'Pergunta para a próxima sessão'));
+        const campo = criar('textarea'); campo.rows = 2; campo.value = atual.texto ?? '';
+        campo.placeholder = 'Por exemplo: o que Tyrel faz com a carta?';
+        const gravar = botao('ver-mapa', icone('fa-feather'), criar('span', '', 'Deixar para os jogadores'));
+        const aviso = criar('small', 'quem', atual.texto ? 'Os jogadores veem esta pergunta ao abrir o capítulo e na página do herói.' : '');
+        gravar.onclick = async () => {
+          gravar.disabled = true;
+          try { await extras.pergunta.gravar(campo.value.trim() ? {capitulo:visao.ate_episodio, texto:campo.value.trim()} : {}); aviso.textContent = campo.value.trim() ? 'Pergunta deixada para os jogadores.' : 'Pergunta retirada.'; }
+          finally { gravar.disabled = false; }
+        };
+        editor.append(h, campo, gravar, aviso);
+        corpo.append(editor);
+      }
+      desenharUltimaSessao(corpo, ultimaSessao(codice, visao), {abrir:ir});
+      return;
+    }
+    if (abaMesa === 'fios') {
+      const fios = fiosEmAberto(codice);
+      corpo.append(secao('Missões em aberto · ' + fios.missoes.length));
+      for (const m of fios.missoes) {
+        const linha = criar('div', 'evento');
+        linha.append(criar('b', '', m.situacao), chip(m.ficha));
+        if (m.assumida_por.length) linha.append(criar('small', 'quem', 'Assumida por ' + m.assumida_por.join(', ')));
+        corpo.append(linha);
+      }
+      const total = fios.misterios.reduce((n, g) => n + g.itens.length, 0);
+      corpo.append(secao('Mistérios · ' + total));
+      fios.misterios.forEach((g, i) => {
+        const grupo = criar('details', 'grupo-mesa'); grupo.open = i === 0;
+        grupo.append(criar('summary', '', 'Capítulo ' + romano(g.capitulo) + ' · ' + g.itens.length));
+        for (const m of g.itens) {
+          const linha = criar('div', 'evento');
+          linha.append(criar('p', '', m.texto), chip(m.ficha));
+          if (m.ouvido_por.length) linha.append(criar('small', 'quem', 'Ouviram: ' + m.ouvido_por.join(', ')));
+          grupo.append(linha);
+        }
+        corpo.append(grupo);
+      });
+      if (fios.ilegiveis.length) {
+        corpo.append(secao('Escritos que ninguém leu · ' + fios.ilegiveis.length));
+        for (const e of fios.ilegiveis) { const linha = criar('div', 'evento'); linha.append(criar('p', '', e.aparencia || 'Ainda sem leitura.'), chip(e.ficha)); corpo.append(linha); }
+      }
+      return;
+    }
+    const personagens = Object.entries(visao.mapa?.personagens ?? {}).map(([id, p]) => ({id, nome:p.nome, cor:p.cor,
+      diario:(extras.outras ?? []).find(v => normal(v.nome.split(' ')[0]) === normal(p.nome.split(' ')[0]))?.diario ?? null}));
+    const rosto = p => { const b = criar('span', 'inicial-mesa', p.nome.trim().slice(0, 2)); b.style.setProperty('--cor', p.cor); b.title = p.nome; return b; };
+    if (abaMesa === 'saber') {
+      const soNinguem = criar('label', 'so-abertas'), caixa = criar('input'); caixa.type = 'checkbox';
+      caixa.checked = mesaSoNinguem;
+      caixa.onchange = () => { mesaSoNinguem = caixa.checked; desenharMesa(); };
+      soNinguem.append(caixa, criar('span', '', 'Só o que nenhum personagem sabe'));
+      corpo.append(soNinguem);
+      quemSabe(codice, personagens, extras.outras ?? []).forEach((g, i) => {
+        const itens = g.itens.filter(x => !caixa.checked || x.ninguem);
+        if (!itens.length) return;
+        const grupo = criar('details', 'grupo-mesa'); grupo.open = i === 0;
+        grupo.append(criar('summary', '', 'Capítulo ' + romano(g.capitulo) + ' · ' + itens.length));
+        const tabela = criar('table', 'quem-sabe');
+        const cab = criar('tr'); cab.append(criar('th', '', 'O que'), ...personagens.map(p => { const th = criar('th'); th.append(rosto(p)); return th; }));
+        tabela.append(cab);
+        for (const x of itens) {
+          const tr = criar('tr', x.ninguem ? 'ninguem' : '');
+          const td = criar('td', 'o-que');
+          td.append(criar('span', 'marca ' + (x.tipo === 'Sussurro' ? 'sussurro' : x.tipo === 'Mistério' ? 'misterio' : 'visto'), x.tipo), criar('span', 'texto-sabe', ' ' + x.texto + ' '), chip(x.ficha));
+          tr.append(td, ...personagens.map(p => { const c = criar('td', 'marca-sabe', x.sabem.includes(p.id) ? '●' : '·'); c.title = p.nome + (x.sabem.includes(p.id) ? ' sabe' : ' não sabe'); return c; }));
+          tabela.append(tr);
+        }
+        grupo.append(tabela);
+        corpo.append(grupo);
+      });
+      return;
+    }
+    const luz = holofote(visao.mapa);
+    if (!luz.capitulos.length) { corpo.append(criar('p', 'vazio', 'Ainda não há cenas no mapa.')); return; }
+    const escolha = criar('select', 'capitulo-holofote');
+    escolha.append(new Option('A campanha toda', ''), ...luz.capitulos.map(c => new Option('Capítulo ' + romano(c.capitulo), String(c.capitulo))));
+    escolha.value = mesaCapitulo ?? String(luz.capitulos[0].capitulo);
+    escolha.onchange = () => { mesaCapitulo = escolha.value; desenharMesa(); };
+    const c = escolha.value ? luz.capitulos.find(x => String(x.capitulo) === escolha.value) : null;
+    const por = c ? c.por : luz.total, cenas = c ? c.cenas : luz.capitulos.reduce((n, x) => n + x.cenas, 0);
+    corpo.append(escolha, criar('small', 'quem', cenas + ' cenas no mapa'));
+    const maior = Math.max(1, ...Object.values(por));
+    for (const p of luz.personagens) {
+      const linha = criar('div', 'holofote');
+      const barra = criar('span', 'barra-holofote'), cheio = criar('i'); cheio.style.width = (por[p.id] / maior * 100) + '%'; cheio.style.background = p.cor;
+      barra.append(cheio);
+      linha.append(rosto(p), criar('b', '', p.nome.split(' ')[0]), barra, criar('small', '', String(por[p.id])));
+      corpo.append(linha);
+    }
+  }
+  // Álbum de momentos: uma página por capítulo, do mais recente ao primeiro.
+  function desenharAlbum() {
+    const pagina = criar('div', 'pagina album');
+    const icones = {queda:'fa-cross', batalha:'fa-khanda', nome:'fa-signature', escrito:'fa-feather', lugar:'fa-location-dot'};
+    const nomes = {queda:'Queda', batalha:'Batalha', nome:'Nome revelado', escrito:'Escrito lido', lugar:'Primeira vez'};
+    album.forEach((p, i) => {
+      const grupo = criar('details', 'grupo-mesa'); grupo.open = i === 0;
+      grupo.append(criar('summary', '', 'Capítulo ' + romano(p.capitulo) + ' · ' + p.momentos.length + (p.momentos.length === 1 ? ' momento' : ' momentos')));
+      const cartas = criar('div', 'cartas-album');
+      for (const m of p.momentos) {
+        const carta = botao('carta-album tipo-' + m.tipo, icone(icones[m.tipo]));
+        const texto = criar('span', 'texto');
+        texto.append(criar('small', '', nomes[m.tipo]), criar('b', '', m.titulo));
+        if (m.texto) texto.append(criar('span', 'linha-album', m.texto));
+        if (m.quando) texto.append(criar('small', 'quando', m.quando));
+        carta.append(texto);
+        if (m.ficha) carta.onclick = () => abrir(m.ficha, true);
+        else if (m.heroi) carta.onclick = () => { heroiAberto = m.heroi; categoria = 'heroi'; pintar(); };
+        cartas.append(carta);
+      }
+      grupo.append(cartas);
+      pagina.append(grupo);
+    });
+    grade.replaceChildren(pagina);
+  }
   const chip = id => {
     const f = codice.ficha(id);
     const b = botao('ligacao cor-'+f.tipo.cor, icone(f.tipo.icone), criar('span', '', f.nome));
@@ -457,7 +635,17 @@ export function montarRegistros(raiz, visao, extras = {}) {
     if (f.perfil) { fato('Espécie', f.perfil.especie); fato('Natureza', f.perfil.natureza); fato('Capacidades', f.perfil.capacidades); fato('Fraquezas', f.perfil.fraquezas); }
     fato('Pedida por', f.pedido_por);
     fato('Assumida por', f.assumida_por.join(', '));
+    const fim = ['npc', 'local', 'criatura', 'item', 'documento', 'sociedade'].includes(f.categoria) && f.historico.length > 1 ? ultimaVez(f) : null;
+    if (fim) fato('Da última vez', [fim.capitulo ? 'Capítulo ' + romano(fim.capitulo) : '', fim.quando, fim.local].filter(Boolean).join(' · '));
     if (fatos.children.length) ficha.append(fatos);
+    if (quadroPessoal && f.categoria !== 'missao') {
+      const ja = quadroPessoal.fixada(f.id, f.nome), rotulo = criar('span', '', ja ? 'No quadro' : 'Fixar no quadro');
+      const pino = botao('ver-mapa', icone('fa-thumbtack'), rotulo);
+      pino.disabled = ja;
+      pino.title = 'Leva esta ficha ao seu quadro de investigação, em Missões e Pistas';
+      pino.onclick = () => { quadroPessoal.fixar({ficha:f.id, texto:f.nome, tipo:f.tipo.um}); pino.disabled = true; rotulo.textContent = 'No quadro'; };
+      ficha.append(pino);
+    }
     const mostrar = compartilhar(() => ({icone:f.tipo.icone, rotulo:f.tipo.um + (f.situacao ? ' · ' + f.situacao.replace(/\.$/, '') : ''), titulo:f.nome,
       linhas:[f.resumo || f.objetivo || f.historico.at(-1)?.descricao], rodape:visao.tipo === 'mestre' ? '' : 'Do diário de ' + visao.nome}));
     if (mostrar) ficha.append(mostrar);
@@ -602,7 +790,9 @@ export function montarRegistros(raiz, visao, extras = {}) {
     ficha.replaceChildren(voltar, criar('h3', '', nome ?? 'Lugar'),
       criar('p', 'vazio', visao.tipo === 'mestre' ? 'Ainda não há nada anotado sobre este lugar.' : 'Seu personagem ainda não sabe nada sobre este lugar.'));
   };
-  busca.oninput = () => { if (['heroi','sessao','feitos'].includes(categoria)) categoria = null; pintar(); };
+  busca.oninput = () => { if (['heroi','sessao','feitos','album'].includes(categoria)) categoria = null; pintar(); };
+  // Abrir direto numa aba (a Mesa do mestre, pelo modo da mesa).
+  entregar.mostrar = qual => { if (qual === 'sessao' && !sessao) return; categoria = qual; fecharFicha(); pintar(); };
   if (herois.length && visao.tipo !== 'mestre') categoria = 'heroi';
   pintar();
   return entregar;

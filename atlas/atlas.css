@@ -55,14 +55,9 @@
 }
 .peregrinos-atlas .registros { position:absolute; top:8px; left:8px; bottom:8px; width:min(420px,calc(100% - 16px)); z-index:6; display:flex; flex-direction:column; gap:8px; padding:12px; overflow:auto; background:#3b2a1cfa; border:1px solid #a07a44; border-radius:6px; box-shadow:0 5px 18px #22181080; color:#fff6e1; }
 .peregrinos-atlas.jogador .registros { position:static; flex:1; width:auto; border:0; border-radius:0; box-shadow:none; background:#3b2a1c; }
-.peregrinos-atlas .registros-barra { display:flex; gap:6px; }
-.peregrinos-atlas .registros-barra input { flex:1; min-width:0; }
 .peregrinos-atlas .registros :is(button,input,select) { background:#4a3422; color:#fff6e1; border:1px solid #7a5c38; border-radius:5px; padding:5px 9px; font:13px system-ui; cursor:pointer; height:auto; width:auto; }
 .peregrinos-atlas .registros-filtros { display:flex; flex-wrap:wrap; gap:5px; }
 .peregrinos-atlas .registros button[aria-pressed=true], .peregrinos-atlas .registros button:hover { border-color:#e6c589; background:#6b4f30; }
-.peregrinos-atlas .registros-lista { list-style:none; margin:0; padding:0; max-height:34%; overflow:auto; display:grid; gap:4px; }
-.peregrinos-atlas .registros-lista button { display:flex; gap:8px; align-items:center; width:100%; text-align:left; }
-.peregrinos-atlas .registros-lista .tag { flex:none; min-width:58px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#e2b768; }
 .peregrinos-atlas .registros-detalhe { overflow:auto; flex:1; min-height:0; border-top:1px solid #7a5c38; padding-top:8px; }
 .peregrinos-atlas .registros-detalhe h3 { margin:0; color:#e2b768; font:bold 18px Georgia,serif; }
 .peregrinos-atlas .registros-detalhe .subtitulo { margin:2px 0 8px; color:#cdb894; font-size:12px; }
@@ -172,8 +167,6 @@
 .peregrinos-atlas .codice .selo.retrato img { width:100%; height:100%; object-fit:cover; border:0; }
 .peregrinos-atlas .codice .grupo-cartas { grid-column:1/-1; margin:6px 2px 0; font:bold 12px Georgia,serif; color:#e2b768; letter-spacing:.05em; border-bottom:1px solid #6b4f30; padding-bottom:2px; }
 .peregrinos-atlas .codice .grupo-cartas:first-child { margin-top:0; }
-.peregrinos-atlas .codice .pista-carta b { font:13px Georgia,serif; white-space:normal; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.peregrinos-atlas .codice .pista-carta { grid-column:1/-1; }
 .peregrinos-atlas .codice .quem { display:block; color:#9fd08a; font-size:11px; margin-top:2px; }
 .peregrinos-atlas .codice .filtro .nome { display:none; }
 .peregrinos-atlas .codice .filtro[aria-pressed=true] .nome, .peregrinos-atlas .codice .filtro:first-child .nome { display:inline; }
@@ -720,7 +713,81 @@
   .peregrinos-atlas .calendario-harptos .pagina-mes { border-right:0; border-bottom:2px solid #7d6a3e; }
 }
 /* Modo foco: sem mexer o mouse, o HUD se recolhe e ficam o mapa, o estandarte e o relógio. */
-.peregrinos-atlas :is(header, .navegacao, .maplibregl-ctrl-top-right, .botao-legenda, .escala, .linha-dupla, .comandos, .retratos, .selo-mesa) { transition:opacity .4s; }
-.peregrinos-atlas.hud-quieto :is(header, .navegacao, .maplibregl-ctrl-top-right, .botao-legenda, .linha-dupla, .comandos, .retratos, .selo-mesa) { opacity:0; pointer-events:none; }
+.peregrinos-atlas :is(header, .navegacao, .maplibregl-ctrl-top-right, .botao-legenda, .escala, .linha-dupla, .comandos, .retratos, .selo-mesa, .modos) { transition:opacity .4s; }
+.peregrinos-atlas.hud-quieto :is(header, .navegacao, .maplibregl-ctrl-top-right, .botao-legenda, .linha-dupla, .comandos, .retratos, .selo-mesa, .modos) { opacity:0; pointer-events:none; }
 .peregrinos-atlas.hud-quieto .linha-tempo { background:transparent; box-shadow:none; border-color:transparent; }
 @media (prefers-reduced-motion:reduce) { .peregrinos-atlas :is(.noite-mapa, .marcos-detalhe .marco, .aviso, .horas-do-dia) { transition:none; animation:none; } }
+
+/* Modos da mesa e densidade: no alto, à esquerda, acima dos retratos. Só ícones; o nome aparece ao passar o mouse. */
+.peregrinos-atlas .modos { position:absolute; top:10px; left:10px; z-index:5; display:flex; gap:3px; padding:3px; border:1px solid #6b4f30; border-radius:8px; background:#2a1d13ee; box-shadow:0 3px 10px #0007; }
+.peregrinos-atlas .modos .modo { display:inline-flex; align-items:center; justify-content:center; gap:6px; width:32px; height:30px; padding:0; border:1px solid transparent; border-radius:6px; background:transparent; color:#e8d6b0; }
+.peregrinos-atlas .modos .modo:hover { border-color:var(--latao); }
+.peregrinos-atlas .modos .modo .nome-modo { display:none; font:13px Georgia,serif; white-space:nowrap; }
+.peregrinos-atlas .modos .modo[aria-pressed=true] { background:var(--ouro); color:var(--tinta); }
+.peregrinos-atlas .modos .densidade { margin-left:4px; border-left:1px solid #6b4f30; border-radius:0 6px 6px 0; }
+.peregrinos-atlas .retratos { top:54px; }
+
+/* Fora da Viagem, o mapa recolhe o que não serve: retratos, estandarte, avisos e legenda. */
+.peregrinos-atlas .quadro:not([data-modo=viagem]) :is(.retratos, .estandarte, .avisos, .botao-legenda, .legenda-mapa) { display:none; }
+/* Com um painel aberto à esquerda, os modos passam para o alto, à direita, ao lado do zoom. */
+.peregrinos-atlas .quadro:not([data-modo=viagem]) .modos { left:auto; right:56px; }
+
+/* Imersivo: rostos sem nome, comandos só com o ícone, sem o contador de descobertas; o estandarte se recolhe. */
+.peregrinos-atlas .quadro[data-densidade=imersivo] :is(.descobertas, .nome-retrato, .comandos .nome-comando) { display:none; }
+.peregrinos-atlas .quadro[data-densidade=imersivo] .retratos { width:auto; }
+.peregrinos-atlas .estandarte { transition:opacity .5s, transform .5s; }
+.peregrinos-atlas .estandarte.recolhido { opacity:.15; transform:translate(-50%, -70%); }
+.peregrinos-atlas .estandarte .resumo-agora { display:none; margin:3px 0 0; font:12px Georgia,serif; color:#4b3a22; white-space:normal; }
+.peregrinos-atlas .quadro[data-densidade=completo] .estandarte .resumo-agora { display:block; }
+
+/* Vários marcos de uma vez: um selo só, que se abre em lista. */
+.peregrinos-atlas .aviso.agrupado { flex-wrap:wrap; justify-content:center; max-width:340px; }
+.peregrinos-atlas .aviso .lista-aviso { flex-basis:100%; margin:6px 0 2px; padding:0; list-style:none; text-align:left; }
+.peregrinos-atlas .aviso .lista-aviso li { display:flex; gap:7px; align-items:center; padding:2px 0; color:#f3e7cf; font-size:12px; }
+.peregrinos-atlas .aviso .lista-aviso li.clicavel { cursor:pointer; text-decoration:underline dotted; }
+
+/* Mesa do mestre: abas, grupos por capítulo, quem sabe o quê e o holofote. */
+.peregrinos-atlas .mesa .abas-mesa { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:10px; }
+.peregrinos-atlas .mesa .aba-mesa { display:inline-flex; gap:6px; align-items:center; width:auto; height:auto; padding:5px 10px; border:1px solid #6b4f30; border-radius:6px; background:#4a3422; color:#e8d6b0; }
+.peregrinos-atlas .mesa .aba-mesa[aria-pressed=true] { background:var(--ouro); color:var(--tinta); }
+.peregrinos-atlas :is(.mesa, .album) .grupo-mesa { margin:6px 0; border:1px solid #6b4f30; border-radius:6px; background:#3b2a1c; }
+.peregrinos-atlas :is(.mesa, .album) .grupo-mesa > summary { padding:6px 10px; cursor:pointer; font:bold 14px Georgia,serif; color:var(--ouro); }
+.peregrinos-atlas :is(.mesa, .album) .grupo-mesa > :not(summary) { margin:0 10px 8px; }
+.peregrinos-atlas .quem-sabe { width:calc(100% - 20px); border-collapse:collapse; font-size:13px; }
+.peregrinos-atlas .quem-sabe th { padding:4px; text-align:center; font-weight:normal; color:#cdb894; }
+.peregrinos-atlas .quem-sabe th:first-child, .peregrinos-atlas .quem-sabe .o-que { text-align:left; }
+.peregrinos-atlas .quem-sabe td { padding:4px; border-top:1px solid #6b4f3066; vertical-align:top; }
+.peregrinos-atlas .quem-sabe .marca-sabe { width:30px; text-align:center; color:var(--ouro); font-size:15px; }
+.peregrinos-atlas .quem-sabe tr.ninguem .o-que { color:#e2b768; font-style:italic; }
+.peregrinos-atlas .inicial-mesa { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; border:2px solid var(--cor); background:#1f150d; color:#f3e7cf; font:bold 10px Georgia,serif; }
+.peregrinos-atlas .holofote { display:grid; grid-template-columns:28px 90px 1fr 34px; gap:8px; align-items:center; margin:6px 0; }
+.peregrinos-atlas .holofote .barra-holofote { height:10px; border-radius:5px; background:#1f150d; overflow:hidden; }
+.peregrinos-atlas .holofote .barra-holofote i { display:block; height:100%; border-radius:5px; box-shadow:inset 0 0 0 1px #fff4; }
+.peregrinos-atlas .holofote small { text-align:right; font-variant-numeric:tabular-nums; }
+.peregrinos-atlas .pergunta-mestre { margin:10px 0; padding:8px 12px; border:1px solid var(--ouro); border-left-width:4px; border-radius:6px; background:#2a1d13; }
+.peregrinos-atlas .pergunta-mestre h4 { display:flex; gap:7px; align-items:center; margin:0 0 4px; color:var(--ouro); }
+.peregrinos-atlas .pergunta-mestre p { margin:0; font:italic 15px Georgia,serif; }
+.peregrinos-atlas .pergunta-mestre textarea { width:100%; margin:4px 0 6px; resize:vertical; font:14px Georgia,serif; }
+
+/* Álbum de momentos: cartas por capítulo. */
+.peregrinos-atlas .cartas-album { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:6px; }
+.peregrinos-atlas .carta-album { display:flex; gap:9px; align-items:flex-start; width:100%; height:auto; padding:8px; text-align:left; border:1px solid #6b4f30; border-left:4px solid var(--latao); border-radius:6px; background:#4a3422; color:#f3e7cf; }
+.peregrinos-atlas .carta-album .texto { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.peregrinos-atlas .carta-album small { color:#cdb894; font-size:11px; }
+.peregrinos-atlas .carta-album .linha-album { font:italic 12px Georgia,serif; }
+.peregrinos-atlas .carta-album.tipo-queda { border-left-color:#7a1f3d; }
+.peregrinos-atlas .carta-album.tipo-batalha { border-left-color:#a33d2a; }
+.peregrinos-atlas .carta-album.tipo-nome { border-left-color:var(--ouro); }
+
+/* Abertura do capítulo em cartões curtos, acima do registro inteiro. */
+.peregrinos-atlas .cartas-abertura { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin:8px 0 12px; }
+.peregrinos-atlas .carta-abertura { display:flex; gap:8px; align-items:flex-start; width:100%; height:auto; padding:8px; text-align:left; border:1px solid #b9a476; border-radius:6px; background:var(--pergaminho-escuro); color:var(--tinta); }
+.peregrinos-atlas .carta-abertura .texto { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.peregrinos-atlas .carta-abertura small { color:#6b5434; font-size:11px; }
+/* O cartão é só a chamada: três linhas no máximo; o texto inteiro está logo abaixo e no título do cartão. */
+.peregrinos-atlas .carta-abertura b { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font:bold 12.5px Georgia,serif; }
+.peregrinos-atlas .jornada .pergunta-mestre { background:var(--pergaminho-escuro); color:var(--tinta); }
+
+@media (max-width: 760px) {
+  .peregrinos-atlas .holofote { grid-template-columns:28px 70px 1fr 30px; }
+}

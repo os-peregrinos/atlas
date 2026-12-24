@@ -29,6 +29,8 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     const liberarMapa = montarAtlas(secao,atlas,{
       campanha:game.world.id,perspectiva:game.user.id,mestre:gm,visao:()=>atual,
       aoAbrir:(id,nome)=>{ abrirPainel(); painel.abrir(id,nome); },
+      // Preferências da HUD (densidade), guardadas na ficha do usuário.
+      hud:{ler:()=>game.user.getFlag('atlas','hud') ?? {}, gravar:valor=>game.user.setFlag('atlas','hud',valor)},
       // Só a imagem do retrato, para a HUD do mapa: o retrato nunca abre a ficha.
       retratoDe:nome=>{
         const alvo = normalizar(nome);
@@ -125,6 +127,26 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     preencher();
 
     let painel = null;
+    // Modo da mesa: segue o painel aberto (Mural, diário, sessão do mestre) e o mapa recolhe o que não serve a ele.
+    let modoMesa = false;
+    const avisarModo = () => {
+      if (!painel) modoMesa = false;
+      const modo = painelMissoes ? 'investigacao' : painel ? (modoMesa ? 'mesa' : 'leitura') : 'viagem';
+      secao.dispatchEvent(new CustomEvent('atlas:modo',{detail:{modo}}));
+    };
+    const pedirModo = e => {
+      const modo = e.detail?.modo;
+      if (modo === 'viagem') { fecharPainel(); fecharMissoes(); }
+      else if (modo === 'investigacao') abrirMissoes();
+      else if (modo === 'leitura' || modo === 'mesa') {
+        if (painel && modoMesa !== (modo === 'mesa')) fecharPainel();
+        modoMesa = modo === 'mesa' && gm;
+        abrirPainel();
+        if (modoMesa) painel.mostrar('sessao');
+      }
+      avisarModo();
+    };
+    secao.addEventListener('atlas:pedir-modo', pedirModo);
     const botaoRegistros = document.createElement('button');
     botaoRegistros.type = 'button';
     botaoRegistros.className = 'diario-botao';
@@ -154,6 +176,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
         painelMissoes.aoFechar = fecharMissoes;
         marcarLidas(ehMissao);
         botaoMissoes.setAttribute('aria-expanded','true');
+        avisarModo();
       }
       if (id) painelMissoes.abrir(id);
     };
@@ -161,6 +184,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       painelMissoes?.liberar();
       painelMissoes = null;
       botaoMissoes.setAttribute('aria-expanded','false');
+      avisarModo();
     }
     const abrirPainel = () => {
       if (painel) return;
@@ -169,11 +193,13 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       painel.aoFechar = fecharPainel;
       marcarLidas(ehDoDiario);
       botaoRegistros.setAttribute('aria-expanded','true');
+      avisarModo();
     };
     function fecharPainel() {
       painel?.liberar();
       painel = null;
       botaoRegistros.setAttribute('aria-expanded','false');
+      avisarModo();
     }
     botaoRegistros.setAttribute('aria-expanded','false');
     // Novidades: o que mudou no diário desde a última vez que o jogador o abriu (guardado na ficha do usuário).
@@ -223,6 +249,10 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       return cena ? () => cena.view() : null;
     };
     const extrasDoDiario = () => ({
+      // Pergunta do mestre para a próxima sessão: só ele escreve; cada jogador a vê na abertura e na página do herói.
+      pergunta:{ler:() => game.settings.get('atlas','pergunta'), gravar:gm ? valor => game.settings.set('atlas','pergunta',valor) : null},
+      // O mestre cruza o que cada personagem sabe; o jogador nunca recebe as outras visões.
+      outras:gm ? visoes.filter(v => v.tipo === 'personagem') : [],
       heroi:heroiDoAtor,
       cena:cenaDoLugar,
       bolsa:bolsa(),
@@ -242,7 +272,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     botaoMissoes.onclick = () => painelMissoes ? fecharMissoes() : abrirMissoes();
     grupoVisao.append(botaoRegistros, botaoMissoes);
     contar();
-    liberacoes.push(fecharPainel, fecharMissoes);
+    liberacoes.push(fecharPainel, fecharMissoes, () => secao.removeEventListener('atlas:pedir-modo', pedirModo));
     const aplicar = (voar=true) => {
       secao.dispatchEvent(new CustomEvent('atlas:visao',{detail:{voar}}));
       if (painel) { fecharPainel(); abrirPainel(); }
@@ -255,6 +285,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       const diario = atual.diario;
       cartaoJornada(secao.querySelector('.quadro'), j, {
         abrirDiario:abrirPainel,
+        pergunta:game.settings.get('atlas','pergunta'),
         fechar:() => game.user.setFlag('atlas','jornadas',{[diario]:j.capitulo})
       }, atual.cenas ?? [], atual.tipo !== 'mestre', atual);
     };
@@ -390,6 +421,8 @@ Hooks.once('init', () => {
   }
   // Diário de viagem do mestre: os trechos viajados ao vivo, para conferir e levar à campanha depois.
   game.settings.register('atlas','viagens',{scope:'world',config:false,type:Array,default:[]});
+  // Pergunta que o mestre deixa para a próxima sessão ({capitulo, texto}).
+  game.settings.register('atlas','pergunta',{scope:'world',config:false,type:Object,default:{}});
   game.modules.get('atlas').api = { abrir, consultar, sincronizar, consultarRegistros, sincronizarRegistros, viagens:() => game.settings.get('atlas','viagens') };
   game.keybindings.register('atlas', 'abrir', {
     name: 'Abrir o Atlas',

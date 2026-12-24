@@ -279,7 +279,7 @@ export function montarMapa(raiz, entrada, {Mapa, NavigationControl, Popup, base:
       configurarCamadas();
       raiz.dispatchEvent(new Event('atlas:carregado'));
       if (integracao.visao) {
-        sequencia = montarCampanha(raiz,mapa,{raio:mundo.raio,mestre:integracao.mestre,aoAbrir:integracao.aoAbrir,retratoDe:integracao.retratoDe});
+        sequencia = montarCampanha(raiz,mapa,{raio:mundo.raio,mestre:integracao.mestre,aoAbrir:integracao.aoAbrir,retratoDe:integracao.retratoDe,preferencias:integracao.hud});
         sequencia.definir(integracao.visao(),!preferencias.camera);
         raiz.addEventListener('atlas:visao',e=>{ sequencia.definir(integracao.visao(),e.detail.voar); listar(); },{signal});
         raiz.addEventListener('atlas:focar',e=>sequencia.focar(e.detail.registro_id,e.detail.nome),{signal});

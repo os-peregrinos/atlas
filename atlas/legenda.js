@@ -104,7 +104,7 @@ function desenhar(amostra, camadas) {
 const sinais = {
   lugar: '<circle cx="32" cy="32" r="8" fill="#86652b" stroke="#fcf4dc" stroke-width="3"/><circle cx="32" cy="32" r="9.6" fill="none" stroke="#2b2a1f" stroke-width=".6"/>',
   povoado: '<circle cx="32" cy="32" r="5" fill="#53432e"/>',
-  rastro: '<path d="M6 52C18 46 24 30 36 30S50 18 56 12" stroke="#2b2a1f" stroke-width="6" fill="none" stroke-linecap="round" opacity=".35"/><path d="M6 52C18 46 24 30 36 30S50 18 56 12" stroke="#ffbf75" stroke-width="4.4" fill="none" stroke-linecap="round"/><circle cx="55" cy="13" r="5.4" fill="#ffbf75" stroke="#403c3a" stroke-width="1.6"/>'
+  rastro: '<path d="M6 52C18 46 24 30 36 30S50 18 56 12" stroke="#2b2a1f" stroke-width="6" fill="none" stroke-linecap="round" opacity=".35"/><path d="M6 52C18 46 24 30 36 30S50 18 56 12" stroke="#c09a5b" stroke-width="4.4" fill="none" stroke-linecap="round"/><circle cx="55" cy="13" r="5.4" fill="#c09a5b" stroke="#403c3a" stroke-width="1.6"/>'
 };
 
 export function desenhoDoSimbolo(chave, camadas = []) {

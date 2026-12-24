@@ -254,17 +254,20 @@ export function estiloDeToril(base) {
         layout:{'line-cap':'butt'},paint:{'line-color':'#29251f','line-width':['interpolate',['linear'],['zoom'],18.65,2,20,4]}},
       {id:'rotas-referencia',type:'line',source:'rotas',filter:['==',['get','classe'],'via_de_referencia'],
         layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-opacity':.7,'line-width':['case',['==',['get','ladoALado'],true],2,3.5],'line-dasharray':[5,2]}},
-      // Contorno claro sob os rastros: cores escuras (roxo, vinho) não somem sobre o mapa nem o painel escuro.
+      // Rastros: sombra escura, halo de pergaminho e o traço na cor do personagem, todos engrossando com o zoom. As
+      // cores são tons intermediários, e o par sombra-halo as separa de qualquer fundo (estrada, mata, água ou vila).
+      {id:'rotas-sombra',type:'line',source:'rotas',filter:['==',['get','classe'],'registrada'],
+        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#2b2a1f','line-opacity':.38,'line-blur':1.2,'line-offset':afastamentoDaRota,'line-width':larguraDaRota(4.6)}},
       {id:'rotas-contorno',type:'line',source:'rotas',filter:['==',['get','classe'],'registrada'],
-        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#fff4d3','line-opacity':.85,'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],4.5,6.5]}},
+        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#f4ead0','line-opacity':.9,'line-offset':afastamentoDaRota,'line-width':larguraDaRota(2.4)}},
       {id:'rotas-jogadas',type:'line',source:'rotas',filter:['all',['==',['get','classe'],'registrada'],['!',['in',['get','tipoVia'],['literal',['trilha','fora_de_via']]]]],
-        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4]}},
+        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDaRota,'line-width':larguraDaRota(0)}},
       {id:'rotas-trilhas',type:'line',source:'rotas',filter:['all',['==',['get','classe'],'registrada'],['==',['get','tipoVia'],'trilha']],
-        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4],'line-dasharray':[2,1.2]}},
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDaRota,'line-width':larguraDaRota(0),'line-dasharray':[2.2,1.1]}},
       {id:'rotas-fora-de-via',type:'line',source:'rotas',filter:['all',['==',['get','classe'],'registrada'],['==',['get','tipoVia'],'fora_de_via']],
-        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-width':['case',['==',['get','ladoALado'],true],2,4],'line-dasharray':[.1,1.55]}},
+        layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDaRota,'line-width':larguraDaRota(0),'line-dasharray':[.1,1.5]}},
       {id:'rotas-reconstruidas',type:'line',source:'rotas',filter:['==',['get','classe'],'reconstruida'],
-        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDeRota,'line-opacity':.88,'line-width':['case',['==',['get','ladoALado'],true],2,3.5],'line-dasharray':[1.2,1.65]}},
+        layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','cor'],'#805b3d'],'line-offset':afastamentoDaRota,'line-opacity':.85,'line-width':larguraDaRota(0),'line-dasharray':[1.2,1.6]}},
       {id:'sombra-edificios-vila',type:'fill',source:'vila',filter:filtro('edificacao'),minzoom:14.7,
         paint:{'fill-color':'#3d3022','fill-translate':sombra(2.4,3.3),
           'fill-opacity':['interpolate',['linear'],['zoom'],14.7,0,16,.3]}},
@@ -328,12 +331,15 @@ export function estiloDeToril(base) {
       {id:'monolitos',type:'symbol',source:'lugares',minzoom:5,filter:['==',['get','simbolo'],'monolito'],
         layout:{'icon-image':'observacao-monolito','icon-anchor':'bottom','icon-offset':[0,3],'icon-allow-overlap':true,
           'icon-size':['interpolate',['linear'],['zoom'],5,.72,14,1.15,18,1.45]}},
-      {id:'marcos',type:'circle',source:'lugares',minzoom:5,filter:['all',['==',['get','local'],false],['!=',['get','semAlfinete'],true]],paint:{'circle-color':['case',['==',['get','observacao'],true],'#456c79','#86652b'],'circle-stroke-width':2,'circle-stroke-color':'#fcf4dc','circle-radius':5.5}},
-      {id:'marcos-nomes',type:'symbol',source:'lugares',minzoom:5,filter:['==',['get','local'],false],
+      // Pinos da campanha por distância: de longe só a região e o grupo; de perto os lugares, com os de capítulos
+      // passados esmaecidos (lugaresNoTempo, em descobertas.js) e os ainda não pisados fora do mapa (escondido).
+      {id:'marcos',type:'circle',source:'lugares',minzoom:5,filter:['all',['==',['get','local'],false],['!=',['get','semAlfinete'],true],['!=',['get','escondido'],true]],paint:{'circle-color':['case',['==',['get','observacao'],true],'#456c79','#86652b'],'circle-stroke-width':2,'circle-stroke-color':'#fcf4dc','circle-radius':5.5,
+        'circle-opacity':opacidadeDosPinos,'circle-stroke-opacity':opacidadeDosPinos}},
+      {id:'marcos-nomes',type:'symbol',source:'lugares',minzoom:5,filter:['all',['==',['get','local'],false],['!=',['get','escondido'],true]],
         layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','bottom','right','left'],'text-radial-offset':1,'symbol-sort-key':0,
           // Os pinos da campanha só mostram o nome de perto (ou sob o mouse); os de Toril, sempre.
           'text-field':['step',['zoom'],['case',['==',['get','campanha'],true],'',['coalesce',['get','rotulo'],['get','nome']]],ZOOM_DOS_NOMES,['coalesce',['get','rotulo'],['get','nome']]]},
-        paint:{'text-color':'#3d2e1a','text-halo-color':'#fff1c6','text-halo-width':1.6}},
+        paint:{'text-color':'#3d2e1a','text-halo-color':'#fff1c6','text-halo-width':1.6,'text-opacity':opacidadeDosPinos}},
       {id:'pontos-vila',type:'circle',source:'lugares',minzoom:15.3,filter:['==',['get','local'],true],paint:{'circle-color':['match',['get','marcador'],'area_aberta','#738358','#784c32'],'circle-radius':['interpolate',['linear'],['zoom'],15.3,2,18,3.5],'circle-stroke-color':'#fff5d8','circle-stroke-width':1.5}},
       {id:'nomes-vila',type:'symbol',source:'lugares',minzoom:16.25,filter:['==',['get','local'],true],layout:{...texto,'text-font':[fonte],'text-variable-anchor':['top','right','bottom','left'],'text-radial-offset':.8,'text-size':['interpolate',['linear'],['zoom'],16.25,11,18,13]},paint:{'text-color':'#4c301f','text-halo-color':'#fff2d7','text-halo-width':1.3}},
       // Pinos dos personagens (pinos.js): anel escuro e borda clara para qualquer cor aparecer; o pino do grupo é
@@ -370,3 +376,18 @@ export function estiloDeToril(base) {
     ],
   };
 }
+
+// Zoom a partir do qual os pinos de lugar da campanha aparecem; abaixo dele ficam só as regiões e os pinos do grupo.
+export const ZOOM_DOS_LUGARES = 11.5;
+const opacidadeDosPinos = ['interpolate',['linear'],['zoom'],ZOOM_DOS_LUGARES - 1,['case',['==',['get','campanha'],true],0,1],
+  ZOOM_DOS_LUGARES,['case',['==',['get','esmaecido'],true],.45,1]];
+
+// Largura do rastro pelo zoom: fino de longe e firme de perto; `extra` soma a largura do halo ou da sombra. Quem anda
+// junto vira uma fita: cada fio fica ao lado do outro, na distância exata da sua largura, sem se cobrirem.
+// Por zoom: [largura de cada fio na fita, largura de quem anda só, quanto do halo ou da sombra entra].
+const FIO = {8:[1.4,2.2,.6], 13:[2.3,3.4,.8], 17:[3.4,4.8,1], 20:[4.4,6,1.2]};
+function larguraDaRota(extra) {
+  const lado = ['==',['get','ladoALado'],true];
+  return ['interpolate',['linear'],['zoom'],...Object.entries(FIO).flatMap(([z,[fio,so,k]])=>[+z,['case',lado,fio+extra*k,so+extra*k]])];
+}
+const afastamentoDaRota = ['interpolate',['linear'],['zoom'],...Object.entries(FIO).flatMap(([z,[fio]])=>[+z,['*',['number',['get','faixa'],0],fio]])];
