@@ -58,6 +58,38 @@ export function pistasPorMissao(caso, pistas = caso.pistas) {
     {missao:null, pistas:pistas.filter(p => !p.missoes.length)}].filter(g => g.pistas.length);
 }
 
+// Mural das missões: cada missão é um alfinete na borda do mural, e no meio fica o que as pistas de duas ou mais missões
+// apontam (a ficha de que a pista é e o item de que ela saiu), com um fio até cada uma. Mostra de relance onde as
+// investigações se cruzam.
+// Posições numa folha de 0 a 1, determinísticas (a mesma visão desenha sempre o mesmo mural).
+export function muralDasMissoes(caso, codice) {
+  const usos = new Map();
+  for (const m of caso.missoes) for (const id of new Set(m.pistas.flatMap(p => [p.item, p.ficha]).filter(id => id && id !== m.id && !caso.missao(id))))
+    usos.set(id, [...(usos.get(id) ?? []), m.id]);
+  const ligadas = new Set([...usos.values()].filter(ms => ms.length > 1).flat());
+  const missoes = caso.missoes.filter(m => ligadas.has(m.id));
+  const angulo = new Map(missoes.map((m, i) => [m.id, -Math.PI / 2 + i / Math.max(1, missoes.length) * 2 * Math.PI]));
+  const nos = missoes.map(m => ({id:m.id, nome:m.nome, tipo:'missao', estado:m.estado,
+    x:.5 + .36 * Math.cos(angulo.get(m.id)), y:.5 + .4 * Math.sin(angulo.get(m.id))}));
+  const cruzados = [...usos].filter(([, ms]) => ms.length > 1)
+    .sort(([a, x], [b, y]) => y.length - x.length || codice.ficha(a).nome.localeCompare(codice.ficha(b).nome, 'pt'));
+  const ocupados = [];
+  for (const [id, ms] of cruzados) {
+    // No meio das missões a que serve; quanto mais missões, mais perto do centro.
+    let x = .5 + ms.reduce((s, m) => s + Math.cos(angulo.get(m)), 0) / ms.length * .26 / Math.sqrt(ms.length);
+    let y = .5 + ms.reduce((s, m) => s + Math.sin(angulo.get(m)), 0) / ms.length * .26 / Math.sqrt(ms.length);
+    for (let volta = 0; ocupados.some(o => Math.hypot(o.x - x, o.y - y) < .07) && volta < 40; volta++) {
+      const a = volta * 2.4, r = .03 + volta * .006;
+      x = Math.min(.92, Math.max(.08, x + Math.cos(a) * r)); y = Math.min(.92, Math.max(.08, y + Math.sin(a) * r));
+    }
+    const f = codice.ficha(id);
+    const no = {id, nome:f.nome, tipo:f.categoria, x, y, missoes:ms};
+    ocupados.push(no); nos.push(no);
+  }
+  const fios = cruzados.flatMap(([id, ms]) => ms.map(m => ({de:m, para:id})));
+  return {nos, fios};
+}
+
 // Procura por todas as palavras, em qualquer ordem, sem acento nem maiúscula.
 export function contemTermo(termo, ...textos) {
   const alvo = normalizar(textos.filter(Boolean).join(' '));

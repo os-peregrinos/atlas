@@ -58,3 +58,20 @@ test('arrastar a régua interrompe e o descarte libera o cronômetro', t => {
   assert.equal(controle.tocando(), false);
   assert.ok(controle.raiz.removido);
 });
+
+test('o replay de um dia começa na hora pedida, segue no ritmo escolhido e para no fim do dia', () => {
+  const relogios = [], originais = [globalThis.setInterval, globalThis.clearInterval];
+  globalThis.setInterval = f => { relogios.push(f); return relogios.length; };
+  globalThis.clearInterval = () => {};
+  try {
+    const c = controleDeTempo({rotulo:'x'}), vistos = [];
+    c.faixa.min = '0'; c.faixa.max = '5000';
+    c.faixa.addEventListener('input', () => vistos.push(Number(c.faixa.value)));
+    c.definirRitmo(30);
+    c.tocar({de:1440, ate:1500});
+    const passo = relogios.at(-1);
+    passo(); passo(); passo();
+    assert.deepEqual(vistos, [1440, 1470, 1500]);
+    assert.equal(c.tocando(), false, 'parou no fim do dia');
+  } finally { [globalThis.setInterval, globalThis.clearInterval] = originais; }
+});

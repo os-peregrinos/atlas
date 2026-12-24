@@ -3,7 +3,7 @@
 import { montarCodice } from './codice.js';
 import { cartaoDoChat } from './jogo.js';
 import { criar, icone, botao, romano, origemDaPista } from './dom.js';
-import { montarInvestigacao, pistasPorMissao, contemTermo, quadroDe } from './investigacao.js';
+import { montarInvestigacao, pistasPorMissao, contemTermo, quadroDe, muralDasMissoes } from './investigacao.js';
 import { docDe } from './registros.js';
 
 const marcas = {Sussurro:['sussurro', 'fa-ear-listen'], 'Mistério':['misterio', 'fa-circle-question'], Visto:['visto', 'fa-eye']};
@@ -29,6 +29,7 @@ export function montarMissoes(raiz, visao, extras = {}) {
   const rodape = visao.tipo === 'mestre' ? '' : 'Do diário de ' + visao.nome;
   let aba = 'missoes', aberta = null, tipoDePista = null;
   const abertos = new Set([caso.missoes.find(m => m.pistas.length)?.id ?? '']);
+  const mural = muralDasMissoes(caso, codice);
 
   const abas = criar('nav', 'registros-filtros abas');
   const busca = criar('input');
@@ -186,6 +187,7 @@ export function montarMissoes(raiz, visao, extras = {}) {
     pistas:{rotulo:'Pistas', icone:'fa-magnifying-glass', qtd:() => caso.pistas.length},
     escritos:{rotulo:'Escritos', icone:'fa-scroll', qtd:() => caso.escritos.length},
     passado:{rotulo:'Do passado', icone:'fa-clock-rotate-left', qtd:() => caso.ecos.length},
+    mural:{rotulo:'Mural', icone:'fa-diagram-project', qtd:() => mural.fios.length},
     ...(quadro ? {quadro:{rotulo:'Quadro', icone:'fa-thumbtack', qtd:() => quadro.pinos.length}} : {})
   };
   function pintarAbas() {
@@ -224,6 +226,7 @@ export function montarMissoes(raiz, visao, extras = {}) {
       return nos;
     },
     passado: t => caso.ecos.filter(e => contemTermo(t, e.titulo, e.texto, e.contado_por)).map(pintarEco),
+    mural: t => [pintarMural(t)],
     quadro(t) {
       const meu = criar('div', 'quadro-investigacao');
       if (!quadro.pinos.length) meu.append(criar('p', 'vazio', 'Fixe pistas aqui pelo botão "Fixar no quadro" de cada pista.'));
@@ -284,6 +287,35 @@ export function montarMissoes(raiz, visao, extras = {}) {
     acoes.append(tirar);
     no.append(acoes);
     return no;
+  }
+  // O mural em SVG: fios das missões até o que elas têm em comum; o termo da busca acende os nós que o contêm.
+  function pintarMural(termo) {
+    const caixa = criar('div', 'mural');
+    if (!mural.fios.length) { caixa.append(criar('p', 'vazio', 'As missões ainda não se cruzam em nenhum escrito, rosto ou lugar.')); return caixa; }
+    const ns = 'http://www.w3.org/2000/svg', L = 640;
+    const el = (nome, atributos = {}) => { const e = document.createElementNS(ns, nome); for (const [k, v] of Object.entries(atributos)) e.setAttribute(k, v); return e; };
+    const svg = el('svg', {viewBox:`0 0 ${L} ${L}`, role:'img', 'aria-label':'Mural das missões'});
+    const porId = new Map(mural.nos.map(n => [n.id, n]));
+    const aceso = n => termo.trim() && contemTermo(termo, n.nome);
+    for (const f of mural.fios) {
+      const a = porId.get(f.de), b = porId.get(f.para);
+      svg.append(el('line', {x1:a.x * L, y1:a.y * L, x2:b.x * L, y2:b.y * L, class:'fio ' + a.estado}));
+    }
+    for (const n of mural.nos) {
+      const g = el('g', {class:'no ' + n.tipo + (n.estado ? ' ' + n.estado : '') + (aceso(n) ? ' aceso' : ''), tabindex:'0'});
+      const f = codice.ficha(n.id);
+      g.append(el('circle', {cx:n.x * L, cy:n.y * L, r:n.tipo === 'missao' ? 13 : 9, style:'--cor:var(--' + f.tipo.cor + ')'}));
+      const rotulo = el('text', {x:n.x * L, y:n.y * L + (n.tipo === 'missao' ? 27 : 21), 'text-anchor':'middle'});
+      rotulo.textContent = n.nome.length > 26 ? n.nome.slice(0, 25) + '…' : n.nome;
+      const dica = el('title'); dica.textContent = n.nome + (n.missoes ? ' · liga ' + n.missoes.length + ' missões' : '');
+      g.append(rotulo, dica);
+      const ir = () => chip(n.id).click();
+      g.addEventListener('click', ir);
+      g.addEventListener('keydown', e => { if (e.key === 'Enter') ir(); });
+      svg.append(g);
+    }
+    caixa.append(svg, criar('small', 'legenda-mural', 'Nas bordas, as missões; no meio, o que serve a mais de uma delas.'));
+    return caixa;
   }
   function pintarLista() {
     const nos = listas[aba](busca.value);

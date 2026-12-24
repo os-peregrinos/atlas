@@ -153,3 +153,23 @@ test('nenhum capítulo recebe documento, texto ou pista de um capítulo seguinte
   assert.ok(!/Mapa Futuro|Venha ao rio/.test(JSON.stringify(await projetarRegistros(raiz, {ateEpisodio:1}))));
   assert.match(JSON.stringify(await projetarRegistros(raiz, {ateEpisodio:2})), /Venha ao rio/);
 });
+
+test('o mural liga as missões ao que elas têm em comum, sempre no mesmo lugar', async () => {
+  const {montarCodice} = await import('../atlas/codice.js');
+  const {montarInvestigacao, muralDasMissoes} = await import('../atlas/investigacao.js');
+  const e = (episodio, descricao) => ({episodio, data:'1 de Mês de 1 CV', horario:'08h00m', descricao});
+  const registros = [
+    {id:'m1', categoria:'missao', nome:'Achar o Ladrão', situacao:'Ativa', historico:[e(1, 'Pedem achar o ladrão; a Carta Sem Selo aparece')],
+      rumores:[{tipo:'Rumor', capitulo:1, texto:'Viram a carta', item:'d1'}]},
+    {id:'m2', categoria:'missao', nome:'Salvar a Ponte', situacao:'Ativa', historico:[e(1, 'A ponte ameaça cair; a Carta Sem Selo fala dela')],
+      rumores:[{tipo:'Rumor', capitulo:1, texto:'A carta cita a ponte', item:'d1'}]},
+    {id:'d1', categoria:'documento', nome:'Carta Sem Selo', historico:[e(1, 'Achar o Ladrão e Salvar a Ponte')]},
+    {id:'n1', categoria:'npc', nome:'Guarda', historico:[{episodio:1, data:'2 de Mês de 1 CV', horario:'20h00m', descricao:'Ronda sozinho'}]}
+  ];
+  const codice = montarCodice(registros, {ateEpisodio:1});
+  const mural = muralDasMissoes(montarInvestigacao(codice), codice);
+  assert.deepEqual(mural.nos.map(n => n.id).sort(), ['d1', 'm1', 'm2']);
+  assert.deepEqual(mural.fios.map(f => f.de + '>' + f.para).sort(), ['m1>d1', 'm2>d1']);
+  assert.deepEqual(muralDasMissoes(montarInvestigacao(codice), codice), mural);
+  assert.ok(mural.nos.every(n => n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1));
+});

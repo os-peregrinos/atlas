@@ -11,6 +11,38 @@ const dossie = (id, titulo, historicoLista, extra = {}) => ({id, titulo, visao_g
 const evento = (id, titulo, hora, envolvidos) => dossie(id, titulo, [historico(1, hora, titulo)],
   {dados_categoria:{registro_do_evento:{envolvidos:{texto:envolvidos}}}});
 
+// Foundry de mentira: diários com marcas e páginas, atualizações que se fundem como no servidor ("-=" apaga a chave)
+// e a lista do tamanho de cada mensagem enviada.
+function mundoFalso({usuarios = [], atores = []} = {}) {
+  const diarios = [], enviados = [];
+  const aplicar = (alvo, mudanca) => {
+    for (const [k, v] of Object.entries(mudanca)) {
+      if (k.startsWith('-=')) delete alvo[k.slice(2)];
+      else if (v && typeof v === 'object' && !Array.isArray(v)) aplicar(alvo[k] ??= {}, v);
+      else alvo[k] = v;
+    }
+    return alvo;
+  };
+  let numero = 0;
+  const documento = (dados, pai = null) => {
+    const d = {id:'d' + (++numero), ownership:{}, ...structuredClone(dados), parent:pai,
+      getFlag:(escopo, k) => d.flags?.[escopo]?.[k], testUserPermission:() => true,
+      update:async u => { enviados.push(JSON.stringify(u).length); aplicar(d, structuredClone(u)); return d; },
+      delete:async () => { diarios.splice(diarios.indexOf(d), 1); }};
+    return d;
+  };
+  globalThis.game = {user:{isGM:true, id:'gm'}, users:usuarios, actors:atores, journal:{contents:diarios}};
+  globalThis.foundry = {documents:{JournalEntry:{create:async dados => {
+    const d = documento(dados);
+    d.pages = {contents:[]};
+    d.createEmbeddedDocuments = async (_, lista) => { for (const x of lista) { enviados.push(JSON.stringify(x).length); d.pages.contents.push(documento(x, d)); } };
+    d.deleteEmbeddedDocuments = async (_, ids) => { d.pages.contents = d.pages.contents.filter(p => !ids.includes(p.id)); };
+    diarios.push(d);
+    return d;
+  }}}};
+  return {diarios, enviados};
+}
+
 async function montar() {
   const raiz = await mkdtemp(join(tmpdir(), 'atlas-'));
   const pasta = async (nome, lista) => {
@@ -71,10 +103,8 @@ test('observadores indicados por nome veem o diário sem virar donos da ficha e 
   const {sincronizarRegistros} = await import('../atlas/registros.js');
   const usuarios = [{id:'u1', name:'Ana Teste', isGM:false}, {id:'u2', name:'Beto Teste', isGM:false}, {id:'gm', name:'Mestre', isGM:true}];
   const fichas = [{type:'character', name:'Fulana Fictícia', testUserPermission:u=>u.id==='u1'}, {type:'character', name:'Sem Dono', testUserPermission:()=>false}];
-  const diarios = [];
-  globalThis.game = {user:{isGM:true}, users:usuarios, actors:fichas, journal:{contents:diarios}};
-  globalThis.foundry = {documents:{JournalEntry:{create:async ({name,ownership,flags})=>{ const d={name,ownership,getFlag:(_,c)=>flags.atlas[c],update:async()=>{},delete:async()=>{}}; diarios.push(d); return d; }}}};
-  const dados = observadores => ({versao:1, ate_episodio:1, mestre:[], personagens:[
+  const {diarios} = mundoFalso({usuarios, atores:fichas});
+  const dados = observadores => ({versao:2, ate_episodio:1, mestre:[], personagens:[
     {id:'pj_a', nome:'Fulana Fictícia', registros:[]}, {id:'pj_b', nome:'Sem Dono', registros:[], observadores}]});
   const resumo = await sincronizarRegistros(dados(['Beto Teste']));
   const dono = resumo.personagens.find(p=>p.nome==='Fulana Fictícia'), sem = resumo.personagens.find(p=>p.nome==='Sem Dono');
@@ -150,6 +180,9 @@ test('o nome conhecido no capítulo substitui o verdadeiro para o jogador e a re
   await mkdir(pasta, {recursive:true});
   await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[], nomes:{'Velha Vendedora':'Mulher do Mercado'}}));
   await writeFile(join(pasta, 'cap02.json'), JSON.stringify({capitulo:2, titulo:'Dois', pistas:[], missoes:[], nomes:{'Velha Vendedora':'Velha Vendedora'}}));
+  // Ana volta à mesa no capítulo 2, quando o nome é dito; Beto não está e segue sem saber.
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Eventos/e4.json'), JSON.stringify(
+    dossie('e4', 'Cena do nome', [historico(2, 8, 'O nome é dito')], {dados_categoria:{registro_do_evento:{envolvidos:{texto:'Ana Alfa, Velha Vendedora.'}}}})));
   const antes = await projetarRegistros(raiz, {ateEpisodio:1});
   const ana1 = antes.personagens.find(p => p.id === 'pj_a');
   assert.ok(ana1.registros.some(r => r.nome === 'Mulher do Mercado'));
@@ -293,18 +326,95 @@ test('cada personagem usa a cor fixa da campanha, e quem não tem cor recebe uma
   assert.notEqual(r.mapa.personagens.pj_a.cor, '#123456');
 });
 
-test('o mapa de cada diário é gravado em partes, uma camada por vez, e chega inteiro',async()=>{
-  const {sincronizarRegistros, partesDoMapa} = await import('../atlas/registros.js');
-  const mapa = {unidade:'pes_e_milhas', inicio:0, fim:10, pontos:[{id:'p'}], areas:[{id:'a'}], linhas:[], arvores:[{ponto:[0,0]}], trechos:[], eventos:[]};
-  const partes = partesDoMapa(mapa);
-  assert.ok(partes.every(p => Object.values(p).filter(v => Array.isArray(v) && v.length).length <= 1));
-  const juntar = (alvo, fonte) => { for (const [k, v] of Object.entries(fonte)) alvo[k] = v && typeof v === 'object' && !Array.isArray(v) && alvo[k] && typeof alvo[k] === 'object' ? juntar(alvo[k], v) : v; return alvo; };
-  const enviados = [];
-  const guardado = {};
-  const diario = {ownership:{default:0}, getFlag:()=>guardado.registros ?? {id:'mestre'},
-    update:async u=>{ enviados.push(JSON.stringify(u).length); juntar(guardado, u.flags.atlas); }};
-  globalThis.game = {user:{isGM:true}, users:[], actors:[], journal:{contents:[diario]}};
-  await sincronizarRegistros({versao:1, ate_episodio:1, mestre:[], mapa, personagens:[]});
-  assert.deepEqual(guardado.registros.mapa, mapa);
-  assert.equal(enviados.length, 1 + partes.length);
+test('cada diário é guardado em páginas por capítulo: só as que mudaram são reenviadas e a leitura remonta tudo',async()=>{
+  const {sincronizarRegistros, consultarRegistros} = await import('../atlas/registros.js');
+  const {diarios, enviados} = mundoFalso();
+  const ficha = (id, eps) => ({id, categoria:'npc', nome:'Ficha '+id, historico:eps.map(episodio => ({episodio, data:'1 de Mês', horario:'08h00m', descricao:'Visto no '+episodio}))});
+  const mapa = cap => ({unidade:'pes_e_milhas', inicio:0, fim:10, pontos:[{id:'1:p', capitulo:1}, {id:'2:q', capitulo:2, nome:cap}], areas:[], linhas:[],
+    arvores:[{ponto:[0,0], capitulo:1}], trechos:[], eventos:[{ordem:1, capitulo:2, titulo:'Cena', minuto:5}]});
+  const dados = cap => ({versao:2, ate_episodio:2, mestre:[ficha('a', [1]), ficha('b', [1, 2])], mapa:mapa(cap), herois:[], cenas:[], personagens:[]});
+  const primeira = await sincronizarRegistros(dados('Ponte'));
+  assert.equal(primeira.paginas.enviadas, 2);
+  const [diario] = diarios;
+  assert.deepEqual(diario.pages.contents.map(p => p.name), ['Capítulo 1', 'Capítulo 2']);
+  const [lida] = consultarRegistros();
+  assert.deepEqual(lida.registros, dados('Ponte').mestre);
+  assert.deepEqual(lida.mapa, mapa('Ponte'));
+  const igual = await sincronizarRegistros(dados('Ponte'));
+  assert.deepEqual(igual.paginas, {enviadas:0, mantidas:2});
+  const outra = await sincronizarRegistros(dados('Ponte Velha'));
+  assert.deepEqual(outra.paginas, {enviadas:1, mantidas:1});
+  assert.equal(consultarRegistros()[0].mapa.pontos[1].nome, 'Ponte Velha');
+  assert.ok(enviados.every(n => n < 400_000));
+});
+
+test('no meio de uma gravação a leitura mantém a última versão inteira, e o diário antigo é convertido',async()=>{
+  const {sincronizarRegistros, consultarRegistros} = await import('../atlas/registros.js');
+  const {diarios} = mundoFalso();
+  const antigo = await globalThis.foundry.documents.JournalEntry.create({name:'Registros · Mestre', ownership:{default:0},
+    flags:{atlas:{registros:{id:'mestre', tipo:'mestre', registros:[]}}}});
+  const dados = nome => ({versao:2, ate_episodio:1, mestre:[{id:'a', categoria:'npc', nome, historico:[{episodio:1, data:'d', horario:'h', descricao:'x'}]}], personagens:[]});
+  await sincronizarRegistros(dados('Primeiro'));
+  assert.equal(diarios.length, 1);
+  assert.equal(antigo.getFlag('atlas', 'registros'), undefined);
+  assert.equal(consultarRegistros()[0].registros[0].nome, 'Primeiro');
+  // A página nova chega, mas a cabeça ainda é a da gravação anterior.
+  const [pagina] = antigo.pages.contents;
+  await pagina.update({flags:{atlas:{pagina:{hash:'outro', dados:'[]'}}}});
+  assert.equal(consultarRegistros()[0].registros[0].nome, 'Primeiro');
+});
+
+test('paginar e juntar são inversos exatos, e um capítulo grande se divide em mais de uma página',async()=>{
+  const {paginar, juntar} = await import('../atlas/paginas.js');
+  const historico = Array.from({length:40}, (_, j) => ({episodio:1 + (j % 3), descricao:'Entrada '+j+' '.repeat(50)}));
+  const visao = {tipo:'personagem', id:'pj', nome:'Ana', ate_episodio:3, jornada:null, herois:[{id:'pj', nome:'Ana', capitulos:[1, 2, 3], combates:[]}],
+    registros:[{id:'x', categoria:'npc', nome:'X', historico}, {id:'y', categoria:'local', nome:'Y', historico:[]}],
+    mapa:{unidade:'pes_e_milhas', inicio:0, fim:9, dia:null, personagens:{}, visao_pes:700, pontos:[{id:'3:a', capitulo:3}, {id:'1:b', capitulo:1}],
+      areas:[], linhas:[], arvores:[], trechos:[], eventos:[]},
+    cenas:[{capitulo:2, tipo:'prologo', titulo:'Longe', texto:'t'}]};
+  const {cabeca, paginas} = paginar(visao, 900);
+  assert.ok(paginas.length > 3 && paginas.every(p => p.dados.length <= 900 || JSON.parse(p.dados).length === 1));
+  assert.ok(paginas.some(p => p.chave === '1.2'));
+  assert.deepEqual(juntar(JSON.parse(JSON.stringify(cabeca)), paginas.map(p => JSON.parse(p.dados)).reverse()), visao);
+});
+
+test('cada personagem vê o retrato e o nome do último capítulo em que esteve à mesa', async () => {
+  const raiz = await montar();
+  const json = join(raiz, 'campanha/cronologia/arquivos-json');
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[],
+    sabe:{'Ferreiro Calado':'Bate o ferro sem dizer palavra.'}, nomes:{'Ferreiro Calado':'Homem da Forja'}}));
+  await writeFile(join(pasta, 'cap02.json'), JSON.stringify({capitulo:2, titulo:'Dois', pistas:[], missoes:[],
+    sabe:{'Ferreiro Calado':'Confessa que forjou a chave roubada.'}, nomes:{'Ferreiro Calado':'Ferreiro Calado'}}));
+  // Beto e Ana conhecem o ferreiro no capítulo 1; só Ana volta à mesa no 2, quando ele se apresenta e confessa.
+  await writeFile(join(json, 'NPCs/n3.json'), JSON.stringify(dossie('n3', 'Ferreiro Calado', [historico(1, 9, 'Forja'), historico(2, 8, 'Confissão')])));
+  await writeFile(join(json, 'Eventos/e2.json'), JSON.stringify(evento('e2', 'Cena dois', 9, 'Beto Beta, Ana Alfa, Rei Secreto, Ferreiro Calado.')));
+  await writeFile(join(json, 'Eventos/e4.json'), JSON.stringify(
+    dossie('e4', 'Cena da confissão', [historico(2, 8, 'A confissão')], {dados_categoria:{registro_do_evento:{envolvidos:{texto:'Ana Alfa, Ferreiro Calado.'}}}})));
+  const r = await projetarRegistros(raiz, {ateEpisodio:2});
+  const ficha = id => r.personagens.find(p => p.id === id).registros.find(x => x.id === 'n3');
+  assert.equal(ficha('pj_a').resumo, 'Confessa que forjou a chave roubada.');
+  assert.equal(ficha('pj_a').nome, 'Ferreiro Calado');
+  assert.equal(ficha('pj_b').resumo, 'Bate o ferro sem dizer palavra.');
+  assert.equal(ficha('pj_b').nome, 'Homem da Forja');
+});
+
+test('a morte encerra o diário: dia, hora, lugar e palavras vêm do acontecimento, e o morto não presencia mais nada', async () => {
+  const raiz = await montar();
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[],
+    mortes:[{personagem:'Ana Alfa', evento:'Cena um', palavras:'Até logo.', fonte:'x'}]}));
+  await writeFile(join(raiz, 'campanha/cartografia/rotas/ep01-eventos.json'), JSON.stringify({eventos:[{ordem:1, titulo:'Cena um', dia:1, mes:'Mês', ano:1,
+    hora:8, minuto:0, envolvidos:'Ana Alfa', local:'Ponte do Rio, Cidade', resumo:'r'}]}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const ana = r.personagens.find(p => p.id === 'pj_a');
+  assert.deepEqual(ana.heroi.morte, {capitulo:1, quando:'1 de Mês de 1, 08h00m', local:'Ponte do Rio', evento:'Cena um', palavras:'Até logo.'});
+  assert.equal(r.mapa.personagens.pj_a.morte.local, 'Ponte do Rio');
+  assert.equal(r.personagens.find(p => p.id === 'pj_b').mapa.personagens.pj_a?.morte, undefined, 'quem não viu a morte não a recebe no mapa');
+  // A cena futura do mesmo capítulo (10h00m) vem depois da morte: Ana não a presencia.
+  assert.ok(!ana.registros.some(x => x.nome === 'Cena futura'));
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[], mortes:[{personagem:'Ana Alfa', evento:'Cena nenhuma'}]}));
+  await assert.rejects(projetarRegistros(raiz, {ateEpisodio:1}), /sem o acontecimento/);
 });

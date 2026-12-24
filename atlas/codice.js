@@ -160,6 +160,34 @@ export function procurar(codice, termo, categoria = null) {
     || normalizar(f.resumo + ' ' + f.historico.map(h => h.descricao).join(' ')).includes(t)));
 }
 
+// Onde um termo aparece no diário, capítulo a capítulo: no nome e no retrato das fichas, em cada entrada vista, nas pistas,
+// nas lembranças contadas e nas palavras dos escritos. Só procura no que a visão já tem, então respeita o que cada
+// personagem sabe. Devolve [{capitulo, achados:[{ficha, nome, onde, trecho, quando}]}], do capítulo mais recente ao primeiro.
+export function ondeAparece(codice, termo, {limite = 120} = {}) {
+  const t = normalizar(termo);
+  if (t.length < 3) return [];
+  const achados = [];
+  const trecho = texto => {
+    const n = normalizar(texto), i = n.indexOf(t);
+    if (i < 0) return null;
+    const ini = Math.max(0, i - 60), fim = Math.min(texto.length, i + t.length + 90);
+    return (ini ? '…' : '') + texto.slice(ini, fim).trim() + (fim < texto.length ? '…' : '');
+  };
+  const anotar = (capitulo, f, onde, texto, quando = '') => { const tr = texto && trecho(texto); if (tr) achados.push({capitulo:capitulo ?? 0, ficha:f.id, nome:f.nome, onde, trecho:tr, quando}); };
+  for (const f of codice.fichas) {
+    const primeira = f.historico[0]?.episodio ?? null;
+    if (normalizar(f.nome).includes(t)) achados.push({capitulo:primeira ?? 0, ficha:f.id, nome:f.nome, onde:'Ficha', trecho:f.tipo.um, quando:f.primeira});
+    else anotar(f.historico.at(-1)?.episodio, f, 'Retrato', f.resumo);
+    for (const h of f.historico) anotar(h.episodio, f, 'Visto', h.descricao, h.quando);
+    for (const p of f.pistas) anotar(p.capitulo, f, 'Pista', [p.texto, p.trecho].filter(Boolean).join(' '), p.quando ?? '');
+    for (const e of f.ecos) anotar(primeira, f, 'Lembrança', [e.titulo, e.texto].filter(Boolean).join(': '), e.quando ?? '');
+    if (f.escrito?.texto) anotar(primeira, f, 'Escrito', f.escrito.texto);
+  }
+  const porCapitulo = new Map();
+  for (const a of achados.slice(0, limite)) { if (!porCapitulo.has(a.capitulo)) porCapitulo.set(a.capitulo, []); porCapitulo.get(a.capitulo).push(a); }
+  return [...porCapitulo].sort(([a], [b]) => b - a).map(([capitulo, lista]) => ({capitulo, achados:lista}));
+}
+
 // Junta as visões de vários personagens do mesmo jogador num diário só: cada entrada guarda quem a viu.
 export function juntarVisoes(visoes) {
   const nomeCurto = v => v.nome.split(' ')[0];

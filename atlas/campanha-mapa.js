@@ -1,5 +1,5 @@
 import { atualizarFeicoes } from './camadas.js';
-import { deslocamento, PES } from './nucleo.js';
+import { pinosDosPersonagens, morreuAte } from './pinos.js';
 import { controleDeTempo, periodoDoDia } from './tempo.js';
 // Camadas da campanha sobre o mapa de Toril: edificações, pastos, árvores, rotas por personagem,
 // fichas que se movem pela barra de tempo e pontos clicáveis que abrem o registro do local.
@@ -36,8 +36,26 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   const seguinte = criar('button', 'salto'); seguinte.type = 'button'; seguinte.title = 'Próximo acontecimento'; seguinte.append(icone('fa-forward-step'));
   controle.jogar.replaceChildren(icone('fa-play'));
   relogio.hidden = true;
+  // Replay: escolher um dia reproduz aquele dia de Harptos da primeira à última hora; a velocidade vale para tudo.
+  const dias = criar('select', 'dia-replay'); dias.title = 'Reproduzir um dia inteiro'; dias.setAttribute('aria-label', dias.title);
+  const ritmos = [1, 4, 10, 30];
+  let ritmo = 1;
+  const velocidade = criar('button', 'salto velocidade'); velocidade.type = 'button';
+  const porSegundo = minutos => minutos < 60 ? Math.round(minutos) + ' min' : String(Math.round(minutos / 6) / 10).replace('.', ',') + ' h';
+  const mudarRitmo = n => {
+    ritmo = n; controle.definirRitmo(ritmos[ritmo]); velocidade.textContent = '×' + ritmos[ritmo];
+    velocidade.title = 'Velocidade: cerca de ' + porSegundo(ritmos[ritmo] * 1000 / 110) + ' por segundo';
+  };
+  velocidade.onclick = () => mudarRitmo((ritmo + 1) % ritmos.length);
+  mudarRitmo(1);
+  dias.onchange = () => {
+    const m = visao?.mapa, d = Number(dias.value);
+    if (!m || !Number.isFinite(d) || dias.value === '') return;
+    controle.tocar({de:Math.max(m.inicio, d * 1440), ate:Math.min(m.fim, d * 1440 + 1439)});
+    dias.value = '';
+  };
   const topo = criar('div', 'ampulheta-topo');
-  topo.append(controle.jogar, ceu, quando, anterior, seguinte);
+  topo.append(controle.jogar, ceu, quando, anterior, seguinte, velocidade, dias);
   const trilha = criar('div', 'trilha');
   const marcos = criar('div', 'marcos');
   trilha.append(marcos, regua);
@@ -61,6 +79,11 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     const m = visao?.mapa;
     marcos.replaceChildren();
     if (!m) return;
+    const primeiro = Math.floor(m.inicio / 1440), ultimo = Math.floor(m.fim / 1440);
+    dias.replaceChildren(new Option('Replay do dia', ''), ...Array.from({length:ultimo - primeiro + 1}, (_, i) =>
+      new Option((dataNoTempo(m.dia, (primeiro + i) * 1440) || 'Dia ' + (i + 1)).replace(/ de \d+ CV$/, ''), String(primeiro + i))));
+    dias.value = '';
+    dias.hidden = ultimo === primeiro && !m.dia;
     const total = Math.max(1, m.fim - m.inicio);
     // O céu da trilha acompanha as horas: noite, alvorada, dia, crepúsculo.
     const cor = minuto => { const p = periodoDoDia(minuto).nome; return p === 'Noite' ? '#1b2747' : p === 'Alvorada' ? '#c98a5a' : p === 'Crepúsculo' ? '#a5607a' : '#7fa7b8'; };
@@ -110,6 +133,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
   }
 
   let visao = null, tempo = 0, ocultos = new Set();
+  let posicoes = null, aberto = null, fechar = 0, quadroPinos = 0;
   const alvos = ['silhuetas-vila', 'terrenos-vila', 'clareiras-vila'];
   // O mestre abre com tudo à vista; a névoa das terras não percorridas é uma escolha dele.
   let pronto = false, todas = [], contagem = -1, pendente = null, semNevoa = !!mestre;
@@ -121,6 +145,16 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       mapa.on('mouseenter', camada, () => { mapa.getCanvas().style.cursor = 'pointer'; });
       mapa.on('mouseleave', camada, () => { mapa.getCanvas().style.cursor = ''; });
     }
+    // Pino do grupo: abre em leque sob o mouse e fecha quando o mouse se afasta; aproximar o mapa abre todos.
+    mapa.on('mousemove', 'grupo-pontos', evento => {
+      const chave = evento.features?.[0]?.properties?.chave;
+      if (chave && chave !== aberto) { aberto = chave; desenharPinos(); }
+    });
+    mapa.on('mousemove', evento => {
+      if (!aberto || mapa.queryRenderedFeatures(evento.point, {layers:['grupo-pontos']}).length) return;
+      clearTimeout(fechar); fechar = setTimeout(() => { aberto = null; desenharPinos(); }, 600);
+    });
+    mapa.on('zoom', () => { if (posicoes && !quadroPinos) quadroPinos = requestAnimationFrame(() => { quadroPinos = 0; desenharPinos(); }); });
     mapa.on('click', evento => {
       if (!visao?.mapa || !raiz.querySelector('.regua').hidden) return;
       const camadas = ['grupo-pontos', 'marcos', ...alvos].filter(id => mapa.getLayer(id));
@@ -195,26 +229,33 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       });
     }
     atualizarFeicoes(mapa, 'rotas', colecao(rotas));
-    const posicoes = posicoesEm(m.trechos.filter(t => !t.personagens.every(id => ocultos.has(id))), tempo, raio);
-    // Fichas no mesmo lugar abrem em leque (cerca de 20 pés) para não se esconderem.
-    const grupos = new Map();
-    for (const [id, p] of posicoes) { const k = p.ponto.map(n => n.toFixed(5)).join(); grupos.set(k, [...(grupos.get(k) ?? []), id]); }
-    const leque = (id, ponto) => {
-      const lote = grupos.get(ponto.map(n => n.toFixed(5)).join());
-      if (lote.length < 2) return ponto;
-      const ang = (lote.indexOf(id) / lote.length) * 2 * Math.PI, d = 20 * PES;
-      return deslocamento(ponto, Math.cos(ang) * d, Math.sin(ang) * d, raio);
+    const estado = (id, p) => {
+      const pj = m.personagens[id];
+      if (morreuAte(pj, tempo)) return 'Caiu em ' + pj.morte.local + ', ' + pj.morte.quando;
+      if (p.andando) return 'Em marcha · ' + (p.trecho.modo === 'carroca' ? 'carroça' : p.trecho.modo === 'a_pe' ? 'a pé' : p.trecho.modo) + ', ritmo ' + p.trecho.ritmo + ' · ' + distanciaTexto(p.trecho.distancia.valor);
+      return p.trecho ? 'Parado desde ' + horaTexto(p.trecho.fim) : 'Ainda não partiu';
     };
-    atualizarFeicoes(mapa, 'personagens', colecao([...posicoes].filter(([id]) => !ocultos.has(id)).map(([id, p]) => ({
-      type: 'Feature', geometry: {type: 'Point', coordinates: leque(id, p.ponto)},
-      properties: {id, nome: m.personagens[id].nome, cor: m.personagens[id].cor,
-        estado: p.andando ? 'Em marcha · ' + (p.trecho.modo === 'carroca' ? 'carroça' : p.trecho.modo === 'a_pe' ? 'a pé' : p.trecho.modo) + ', ritmo ' + p.trecho.ritmo + ' · ' + distanciaTexto(p.trecho.distancia.valor)
-          : p.trecho ? 'Parado desde ' + horaTexto(p.trecho.fim) : 'Ainda não partiu'}}))));
+    posicoes = new Map([...posicoesEm(m.trechos.filter(t => !t.personagens.every(id => ocultos.has(id))), tempo, raio)]
+      .filter(([id]) => !ocultos.has(id)).map(([id, p]) => [id, {ponto:p.ponto, estado:estado(id, p)}]));
+    desenharPinos();
+    // A ficha de quem já caiu leva a cruz enquanto a barra de tempo estiver depois da morte.
+    for (const botao of legenda.querySelectorAll('.ficha-pj')) {
+      const pj = m.personagens[botao.dataset.pj], morto = morreuAte(pj, tempo);
+      botao.classList.toggle('caido', morto);
+      botao.querySelector('.inicial').textContent = morto ? '✝' : pj.nome.trim()[0];
+      botao.title = (morto ? pj.nome + ' caiu em ' + pj.morte.local + ', ' + pj.morte.quando + '. ' : '') + 'Mostrar ou ocultar ' + pj.nome;
+    }
     const ultimo = [...m.eventos].filter(e => e.minuto <= tempo).pop();
     agora.replaceChildren();
     if (ultimo) agora.append(icone('fa-bookmark'), criar('small', '', horaTexto(ultimo.minuto)), criar('b', '', ultimo.titulo));
     else agora.append(icone('fa-hourglass-start'), criar('span', '', 'A jornada ainda não começou.'));
     agora.title = ultimo?.resumo ?? '';
+  }
+
+  function desenharPinos() {
+    const m = visao?.mapa;
+    atualizarFeicoes(mapa, 'personagens', m && posicoes
+      ? colecao(pinosDosPersonagens(posicoes, m.personagens, {minuto:tempo, zoom:mapa.getZoom(), raio, aberto})) : vazio);
   }
 
   function legendar() {
@@ -231,6 +272,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
     for (const [id, p] of Object.entries(m.personagens)) {
       const botao = criar('button', 'ficha-pj' + (ocultos.has(id) ? ' apagado' : ''));
       botao.append(criar('span', 'inicial', p.nome.trim()[0]), criar('span', '', p.nome.split(' ')[0]));
+      botao.dataset.pj = id;
       botao.type = 'button'; botao.style.setProperty('--cor', p.cor);
       botao.title = 'Mostrar ou ocultar ' + p.nome;
       botao.onclick = () => { ocultos.has(id) ? ocultos.delete(id) : ocultos.add(id); legendar(); desenharTempo(); };
@@ -252,6 +294,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       barra.hidden = !m;
       popup.hidden = true;
       if (!m) {
+        posicoes = null;
         atualizarFeicoes(mapa,'personagens',vazio);
         atualizarFeicoes(mapa,'rotas',vazio);
         legenda.replaceChildren();
@@ -259,6 +302,7 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
         return;
       }
       regua.min = m.inicio; regua.max = m.fim; tempo = manter ? Math.min(m.fim,Math.max(m.inicio,tempo)) : m.fim; regua.value = tempo;
+      aberto = null;
       legendar(); marcar(); desenharTempo(); desenharLegenda();
       if (voar && m.pontos.length) {
         const pts = m.pontos.map(p => p.ponto);
@@ -276,6 +320,6 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false}) {
       popup.hidden = false;
       return true;
     },
-    liberar() { controle.liberar(); clearTimeout(pendente); barra.remove(); popup.remove(); botaoLegenda.remove(); quadroLegenda.remove(); }
+    liberar() { controle.liberar(); clearTimeout(pendente); clearTimeout(fechar); cancelAnimationFrame(quadroPinos); barra.remove(); popup.remove(); botaoLegenda.remove(); quadroLegenda.remove(); }
   };
 }

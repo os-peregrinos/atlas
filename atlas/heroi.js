@@ -4,6 +4,7 @@
 import { normalizar } from './codice.js';
 import { PES_POR_MILHA } from './nucleo.js';
 import { encerrada } from './investigacao.js';
+import { horaTexto } from './trajetos.js';
 import { criar, icone, botao, romano } from './dom.js';
 
 const contem = (texto, palavra) => (' ' + normalizar(texto) + ' ').includes(' ' + palavra + ' ');
@@ -36,8 +37,26 @@ export function montarHeroi(heroi, codice, {ator = null, proprio = false} = {}) 
     capitulos:heroi.capitulos ?? [], acontecimentos:heroi.acontecimentos ?? 0,
     caminho:{milhas, dias:heroi.caminho?.dias ?? 0, lugares:heroi.caminho?.lugares ?? 0},
     combates:(heroi.combates ?? []).map(c => ({...c, ficha:codice.ficha(c.registro_id) ? c.registro_id : null})),
-    lacos, mochila, lembrancas
+    lacos, mochila, lembrancas,
+    // Diário encerrado: onde caiu, quando, as palavras que ficaram e o que levava (a ficha, se quem consulta a vê).
+    morte:heroi.morte ? {...heroi.morte, ficha:codice.fichas.find(f => f.categoria === 'local' && normalizar(f.nome) === normalizar(heroi.morte.local))?.id ?? null} : null
   };
+}
+
+// "Na última sessão…": o que esta visão viveu e descobriu no último capítulo em que esteve, a partir do próprio diário.
+// Nada é resumido no lugar do registro: são as entradas do capítulo, em ordem, com a ficha de cada uma.
+export function ultimaSessao(codice, visao) {
+  const capitulos = visao.tipo === 'mestre' ? [visao.ate_episodio] : (visao.herois?.[0]?.capitulos ?? []);
+  const capitulo = capitulos.at(-1);
+  if (!capitulo) return null;
+  // Os acontecimentos do mapa já vêm filtrados por quem os presenciou.
+  const vividos = (visao.mapa?.eventos ?? []).filter(e => e.capitulo === capitulo)
+    .sort((a, b) => a.minuto - b.minuto || a.ordem - b.ordem)
+    .map(e => ({titulo:e.titulo, hora:horaTexto(e.minuto), resumo:e.resumo ?? ''}));
+  const descobertas = codice.fichas.flatMap(f => f.pistas.filter(p => p.capitulo === capitulo).map(p => ({ficha:f.id, nome:f.nome, tipo:p.tipo, texto:p.texto})));
+  const conhecidos = codice.fichas.filter(f => ['npc', 'criatura', 'local', 'item', 'documento'].includes(f.categoria) && f.historico[0]?.episodio === capitulo)
+    .map(f => ({ficha:f.id, nome:f.nome, categoria:f.categoria}));
+  return {capitulo, vividos, descobertas, conhecidos};
 }
 
 // Painel da sessão (mestre): o que está em jogo ao fim do último capítulo gravado.
@@ -82,6 +101,19 @@ export function desenharHeroi(alvo, h, acoes = {}) {
   }
   topo.append(selo, nomes);
   alvo.append(topo);
+  if (h.morte) {
+    const m = h.morte, memorial = criar('section', 'memorial');
+    const cab = criar('h4'); cab.append(icone('fa-cross'), criar('span', '', 'Diário encerrado'));
+    memorial.append(cab, criar('p', 'onde', 'Caiu em ' + m.local + ' · ' + m.quando), criar('small', '', 'Capítulo ' + romano(m.capitulo)));
+    if (m.palavras) {
+      const fala = criar('blockquote', 'palavras');
+      fala.append(criar('small', '', 'Palavras que ficaram'), criar('p', '', '“' + m.palavras + '”'));
+      memorial.append(fala);
+    }
+    memorial.append(criar('p', 'momento', m.evento));
+    if (m.ficha) memorial.append(ligacao(m.local, 'fa-location-dot', 'lugar', () => acoes.abrir(m.ficha)));
+    alvo.append(memorial);
+  }
   if (h.viva) {
     const v = h.viva, barra = criar('div', 'heroi-vida');
     if (Number.isFinite(v.pv) && Number.isFinite(v.pvMax)) {
@@ -122,7 +154,7 @@ export function desenharHeroi(alvo, h, acoes = {}) {
     alvo.append(grupo);
   }
   if (h.mochila.length) {
-    alvo.append(secao('Mochila'));
+    alvo.append(secao(h.morte ? 'O que levava' : 'Mochila'));
     const lista = criar('div', 'mochila');
     for (const i of h.mochila) {
       const item = botao('item-mochila' + (i.ficha ? ' com-historia' : ''));
@@ -144,6 +176,40 @@ export function desenharHeroi(alvo, h, acoes = {}) {
     grupo.append(...h.lembrancas.map(l => ligacao(l.nome, 'fa-feather-pointed', 'achado', () => acoes.abrir(l.ficha))));
     alvo.append(grupo);
   }
+}
+
+// Pinta "Na última sessão…". acoes: {abrir(fichaId)}
+export function desenharUltimaSessao(alvo, u, acoes = {}) {
+  if (!u) return;
+  const bloco = criar('section', 'ultima-sessao');
+  const cab = criar('h4'); cab.append(icone('fa-clock-rotate-left'), criar('span', '', 'Na última sessão… · Capítulo ' + romano(u.capitulo)));
+  bloco.append(cab);
+  if (u.vividos.length) {
+    bloco.append(criar('h5', '', 'O que você viveu'));
+    const lista = criar('ol', 'vividos');
+    for (const v of u.vividos) {
+      const item = criar('li');
+      item.append(criar('small', '', v.hora), criar('b', '', v.titulo));
+      if (v.resumo) item.append(criar('p', '', v.resumo));
+      lista.append(item);
+    }
+    bloco.append(lista);
+  }
+  if (u.descobertas.length) {
+    bloco.append(criar('h5', '', 'O que descobriu'));
+    for (const d of u.descobertas) {
+      const linha = criar('p', 'pista');
+      linha.append(criar('span', 'marca ' + (d.tipo === 'Sussurro' ? 'sussurro' : d.tipo === 'Mistério' ? 'misterio' : 'visto'), d.tipo), document.createTextNode(' ' + d.texto));
+      bloco.append(linha, ligacao(d.nome, 'fa-book-open', 'escrito', () => acoes.abrir(d.ficha)));
+    }
+  }
+  if (u.conhecidos.length) {
+    bloco.append(criar('h5', '', 'Quem e o que conheceu'));
+    const grupo = criar('div', 'grupo-ligacoes');
+    grupo.append(...u.conhecidos.map(c => ligacao(c.nome, c.categoria === 'local' ? 'fa-location-dot' : c.categoria === 'npc' ? 'fa-user' : 'fa-gem', c.categoria === 'local' ? 'lugar' : c.categoria === 'npc' ? 'rosto' : 'achado', () => acoes.abrir(c.ficha))));
+    bloco.append(grupo);
+  }
+  alvo.append(bloco);
 }
 
 // Pinta o painel da sessão do mestre. acoes: {abrir(fichaId)}

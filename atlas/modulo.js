@@ -3,7 +3,7 @@ import { consultar, sincronizar } from './persistencia.js';
 
 import { acompanharCalendario } from './calendario.js';
 import { obterMundo } from './mundos.js';
-import { consultarRegistros, sincronizarRegistros, montarRegistros, cartaoJornada } from './registros.js';
+import { consultarRegistros, sincronizarRegistros, montarRegistros, cartaoJornada, ehDoAtlas } from './registros.js';
 import { montarMissoes } from './missoes.js';
 import { juntarVisoes, normalizar } from './codice.js';
 import { fichaViva, fracao, novidades, marcarVistas, tempoDeViagem, duracao, ritmos } from './jogo.js';
@@ -250,7 +250,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
       cartaoJornada(secao.querySelector('.quadro'), j, {
         abrirDiario:abrirPainel,
         fechar:() => game.user.setFlag('atlas','jornadas',{[diario]:j.capitulo})
-      }, atual.cenas ?? [], atual.tipo !== 'mestre');
+      }, atual.cenas ?? [], atual.tipo !== 'mestre', atual);
     };
     seletor.onchange = () => { atual = visoes.find(v=>v.diario===seletor.value) ?? atual; pintarEmblema(); pintarViva(); contar(); conferirNovidades(false); aplicar(); conferirJornada(); };
     conferirNovidades(!gm);
@@ -266,8 +266,10 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
     const eventosFicha = ['updateActor','createActiveEffect','updateActiveEffect','deleteActiveEffect','createItem','deleteItem','updateItem'];
     for (const evento of eventosFicha) Hooks.on(evento, fichaAlterada);
     liberacoes.push(()=>{ clearTimeout(adiadoViva); for (const evento of eventosFicha) Hooks.off(evento, fichaAlterada); });
-    const registrosAlterados = diario => {
-      if (!diario.getFlag?.('atlas','registros')) return;
+    // Gravação nova: o Atlas se monta de novo sozinho. As páginas chegam antes da cabeça do diário; até a cabeça
+    // chegar, a leitura mantém a última versão inteira, então montar de novo no meio do caminho não mostra pedaços.
+    const registrosAlterados = doc => {
+      if (!ehDoAtlas(doc)) return;
       clearTimeout(this.adiado);
       this.adiado = setTimeout(()=>{
         visoes = ordenar(consultarRegistros());
@@ -278,7 +280,7 @@ class JanelaAtlas extends foundry.applications.api.ApplicationV2 {
         conferirJornada();
       },400);
     };
-    const registrosEventos = ['createJournalEntry','updateJournalEntry','deleteJournalEntry'];
+    const registrosEventos = ['createJournalEntry','updateJournalEntry','deleteJournalEntry','createJournalEntryPage','updateJournalEntryPage','deleteJournalEntryPage'];
     for (const evento of registrosEventos) Hooks.on(evento,registrosAlterados);
     liberacoes.push(()=>{ clearTimeout(this.adiado); for (const evento of registrosEventos) Hooks.off(evento,registrosAlterados); });
 

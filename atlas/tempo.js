@@ -30,27 +30,35 @@ export function controleDeTempo({rotulo, intervalo = 110, passo = 1}) {
   faixa.setAttribute('aria-label', rotulo);
   raiz.append(jogar, saida, faixa);
 
-  let cronometro = null;
-  const fim = () => Number(faixa.value) >= Number(faixa.max);
+  // ritmo: valores avançados a cada passo do relógio; limite: onde a reprodução para (o fim da régua, ou o fim de um dia).
+  let cronometro = null, ritmo = passo, limite = null;
+  const alvo = () => Math.min(Number(faixa.max), limite ?? Infinity);
+  const fim = () => Number(faixa.value) >= alvo();
   function parar() {
     clearInterval(cronometro);
     cronometro = null;
+    limite = null;
     jogar.textContent = '▶';
     jogar.title = 'Reproduzir';
   }
-  jogar.onclick = () => {
-    if (cronometro) return parar();
-    if (fim()) faixa.value = faixa.min;
+  function tocar({de = null, ate = null} = {}) {
+    clearInterval(cronometro);
+    limite = ate;
+    if (de !== null) { faixa.value = de; faixa.dispatchEvent(new Event('input')); }
+    else if (fim()) faixa.value = faixa.min;
     jogar.textContent = '⏸';
     jogar.title = 'Pausar';
-    cronometro = setInterval(() => {
-      faixa.value = Math.min(Number(faixa.max), Number(faixa.value) + passo);
+    const meu = cronometro = setInterval(() => {
+      if (cronometro !== meu) return;
+      faixa.value = Math.min(alvo(), Number(faixa.value) + ritmo);
       faixa.dispatchEvent(new Event('input'));
       if (fim()) parar();
     }, intervalo);
-  };
+  }
+  jogar.onclick = () => cronometro ? parar() : tocar();
   // Arrastar a régua interrompe a reprodução; as alterações programáticas não chegam como eventos confiáveis.
   faixa.addEventListener('input', evento => { if (evento.isTrusted) parar(); });
 
-  return {raiz, faixa, saida, jogar, parar, tocando: () => cronometro !== null, liberar() { parar(); raiz.remove(); }};
+  return {raiz, faixa, saida, jogar, parar, tocar, tocando: () => cronometro !== null, definirRitmo: n => { ritmo = n; },
+    liberar() { parar(); raiz.remove(); }};
 }

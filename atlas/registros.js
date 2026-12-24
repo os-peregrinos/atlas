@@ -1,12 +1,13 @@
 // Diário consultável: rostos, lugares, achados, escritos e demais fichas, por personagem.
 // O mestre vê tudo; cada jogador só vê o diário do seu personagem (observador, sem editar).
-import { tipos, ordemDosTipos, montarCodice, procurar, normalizar as normal } from './codice.js';
+import { tipos, ordemDosTipos, montarCodice, procurar, ondeAparece, normalizar as normal } from './codice.js';
 import { feitos, cartaoDoChat } from './jogo.js';
 import { criar, icone, botao, romano, origemDaPista } from './dom.js';
 import { quadroDe } from './investigacao.js';
-import { montarHeroi, montarSessao, desenharHeroi, desenharSessao } from './heroi.js';
+import { montarHeroi, montarSessao, desenharHeroi, desenharSessao, ultimaSessao, desenharUltimaSessao } from './heroi.js';
+import { paginar, juntar, resumo } from './paginas.js';
 export { romano };
-const chave = 'registros';
+const chave = 'diario';
 const rotulos = Object.fromEntries(Object.entries(tipos).map(([k, t]) => [k, t.rotulo]));
 const normalizar = texto => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}' ]/gu,'').trim().toLowerCase();
 
@@ -22,7 +23,7 @@ function validar(dados) {
   const cenasOk = c => c === undefined || (Array.isArray(c) && c.every(x => texto(x.titulo) && Number.isSafeInteger(x.capitulo)
     && ['prologo', 'epilogo'].includes(x.tipo) && typeof (x.texto ?? '') === 'string'));
   const heroisOk = lista => lista === undefined || (Array.isArray(lista) && lista.every(heroiOk));
-  if (![1, 2].includes(dados?.versao) || !heroisOk(dados.herois) || !Number.isSafeInteger(dados.ate_episodio) || !lista(dados.mestre) || !mapaOk(dados.mapa) || !jornadaOk(dados.jornada) || !cenasOk(dados.cenas)
+  if (dados?.versao !== 2 || !heroisOk(dados.herois) || !Number.isSafeInteger(dados.ate_episodio) || !lista(dados.mestre) || !mapaOk(dados.mapa) || !jornadaOk(dados.jornada) || !cenasOk(dados.cenas)
     || !Array.isArray(dados.personagens) || !dados.personagens.every(p => texto(p.id) && texto(p.nome) && lista(p.registros) && mapaOk(p.mapa) && jornadaOk(p.jornada) && heroiOk(p.heroi) && cenasOk(p.cenas)
       && (p.observadores===undefined || Array.isArray(p.observadores) && p.observadores.every(texto)))) {
     throw Error('Contrato de registros inválido.');
@@ -30,19 +31,37 @@ function validar(dados) {
   return dados;
 }
 
-export function consultarRegistros() {
-  return game.journal.contents
-    .filter(d => d.getFlag('atlas', chave) && d.testUserPermission(game.user, 'OBSERVER'))
-    .filter(d=>game.user.isGM || d.getFlag('atlas',chave).tipo==='personagem')
-    .map(d => ({diario:d.id, ...structuredClone(d.getFlag('atlas', chave))}));
+// Cada visão é um diário do mundo: a cabeça fica no próprio diário e o conteúdo em páginas, uma por capítulo
+// (paginas.js). A leitura só usa uma visão com todas as páginas da cabeça; no meio de uma gravação, fica a última
+// versão inteira que este cliente montou.
+const montadas = new Map();
+const flagDe = d => d.getFlag('atlas', chave);
+const paginasDe = d => d.pages?.contents ?? [...(d.pages ?? [])];
+function visaoDoDiario(d) {
+  const f = flagDe(d), cabeca = JSON.parse(f.dados);
+  const daPagina = new Map(paginasDe(d).map(p => [p.getFlag('atlas', 'pagina')?.chave, p.getFlag('atlas', 'pagina')]));
+  const assinatura = f.hash + Object.values(cabeca.paginas).join('');
+  const guardada = montadas.get(d.id);
+  if (guardada?.assinatura === assinatura) return structuredClone(guardada.visao);
+  const listas = [];
+  for (const [nome, hash] of Object.entries(cabeca.paginas)) {
+    const pagina = daPagina.get(nome);
+    if (pagina?.hash !== hash) return guardada ? structuredClone(guardada.visao) : null;
+    listas.push(JSON.parse(pagina.dados));
+  }
+  const visao = {diario:d.id, ...juntar(cabeca, listas)};
+  montadas.set(d.id, {assinatura, visao});
+  return structuredClone(visao);
 }
 
-// Divide o mapa em pedaços: primeiro os campos pequenos, depois cada camada sozinha.
-export function partesDoMapa(mapa) {
-  const grandes = Object.keys(mapa).filter(k => Array.isArray(mapa[k]));
-  const pequenos = Object.fromEntries(Object.entries(mapa).filter(([k]) => !grandes.includes(k)));
-  return [{...pequenos, ...Object.fromEntries(grandes.map(k => [k, []]))}, ...grandes.map(k => ({[k]:mapa[k]}))];
+export function consultarRegistros() {
+  return game.journal.contents
+    .filter(d => flagDe(d)?.dados && d.testUserPermission(game.user, 'OBSERVER'))
+    .filter(d => game.user.isGM || flagDe(d).tipo === 'personagem')
+    .map(visaoDoDiario).filter(Boolean);
 }
+// Um diário ou uma página de diário do Atlas: serve para os ganchos saberem quando montar de novo.
+export const ehDoAtlas = doc => Boolean(doc?.getFlag?.('atlas', chave) || doc?.parent?.getFlag?.('atlas', chave));
 
 export async function sincronizarRegistros(dados) {
   if (!game.user.isGM) throw Error('Só o mestre sincroniza os registros.');
@@ -62,34 +81,44 @@ export async function sincronizarRegistros(dados) {
       registros:p.registros, mapa:p.mapa ?? null, jornada:p.jornada ?? null, herois:p.heroi ? [p.heroi] : [], cenas:p.cenas ?? [], ownership:{default:0, ...Object.fromEntries(donos.map(u => [u.id, 2]))},
       donos:donos.map(u => u.name), ator:ator?.id ?? null});
   }
-  const atuais = game.journal.contents.filter(d => d.getFlag('atlas', chave));
-  if (new Set(alvos.map(a=>a.id)).size!==alvos.length || new Set(atuais.map(d=>d.getFlag('atlas',chave).id)).size!==atuais.length)
+  // Diários gravados pelo Atlas até a 0.16 guardavam tudo numa marca só ("registros"); são convertidos aqui.
+  const idDe = d => flagDe(d)?.id ?? d.getFlag('atlas', 'registros')?.id;
+  const atuais = game.journal.contents.filter(idDe);
+  if (new Set(alvos.map(a=>a.id)).size!==alvos.length || new Set(atuais.map(idDe)).size!==atuais.length)
     throw Error('Registro de perspectiva duplicado.');
-  const resumo = {criados:0, atualizados:0, removidos:0, personagens:[]};
+  const resumoGeral = {criados:0, atualizados:0, removidos:0, paginas:{enviadas:0, mantidas:0}, personagens:[]};
   for (const alvo of alvos) {
-    const {ownership, donos, nome, ...valor} = alvo;
-    const diario = atuais.find(d => d.getFlag('atlas', chave).id === alvo.id);
-    // O mapa segue em partes, uma por camada: uma mensagem grande demais derruba a conexão com o servidor e a gravação
-    // nunca é confirmada. Antes, o diário recebe o resto com o mapa vazio, para não misturar camadas velhas e novas.
-    const {mapa, ...resto} = valor;
-    const conteudo = {...resto, mapa:null, nome:alvo.personagem ?? 'Mestre'};
-    let doc = diario;
-    if (diario) {
-      const antigos = Object.keys(diario.ownership).filter(id => id !== 'default' && !(id in ownership));
-      await diario.update({name:nome, ownership:{...ownership, ...Object.fromEntries(antigos.map(id => ['-='+id, null]))},
-        flags:{atlas:{[chave]:conteudo}}});
-      resumo.atualizados++;
-    } else {
-      doc = await foundry.documents.JournalEntry.create({name:nome, ownership, flags:{atlas:{[chave]:conteudo}}});
-      resumo.criados++;
+    const {ownership, donos, nome, ...visao} = alvo;
+    const {cabeca, paginas} = paginar({...visao, nome:alvo.personagem ?? 'Mestre'});
+    let doc = atuais.find(d => idDe(d) === alvo.id);
+    if (doc) resumoGeral.atualizados++;
+    else {
+      doc = await foundry.documents.JournalEntry.create({name:nome, ownership, flags:{atlas:{[chave]:{id:alvo.id, tipo:alvo.tipo}}}});
+      resumoGeral.criados++;
     }
-    if (mapa) for (const parte of partesDoMapa(mapa)) await doc.update({flags:{atlas:{[chave]:{mapa:parte}}}});
-    resumo.personagens.push({nome:alvo.personagem ?? 'Mestre', donos, registros:alvo.registros.length});
+    // Páginas primeiro, uma por mensagem, e só as que mudaram; a cabeça por último, para quem lê nunca juntar versões.
+    const existentes = new Map(paginasDe(doc).map(p => [p.getFlag('atlas', 'pagina')?.chave, p]));
+    for (const p of paginas) {
+      const atual = existentes.get(p.chave);
+      if (atual?.getFlag('atlas', 'pagina')?.hash === p.hash) { resumoGeral.paginas.mantidas++; continue; }
+      const valor = {name:p.nome, flags:{atlas:{pagina:{chave:p.chave, hash:p.hash, dados:p.dados}}}};
+      if (atual) await atual.update(valor);
+      else await doc.createEmbeddedDocuments('JournalEntryPage', [{...valor, type:'text', title:{show:false}, text:{content:''}}]);
+      resumoGeral.paginas.enviadas++;
+    }
+    const texto = JSON.stringify(cabeca);
+    const antigos = Object.keys(doc.ownership).filter(id => id !== 'default' && !(id in ownership));
+    await doc.update({name:nome, ownership:{...ownership, ...Object.fromEntries(antigos.map(id => ['-='+id, null]))},
+      flags:{atlas:{[chave]:{id:alvo.id, tipo:alvo.tipo, hash:resumo(texto), dados:texto}, '-=registros':null}}});
+    const chaves = new Set(paginas.map(p => p.chave));
+    const sobras = paginasDe(doc).filter(p => !chaves.has(p.getFlag('atlas', 'pagina')?.chave)).map(p => p.id);
+    if (sobras.length) await doc.deleteEmbeddedDocuments('JournalEntryPage', sobras);
+    resumoGeral.personagens.push({nome:alvo.personagem ?? 'Mestre', donos, registros:alvo.registros.length});
   }
   for (const diario of atuais) {
-    if (!alvos.some(a => a.id === diario.getFlag('atlas', chave).id)) { await diario.delete(); resumo.removidos++; }
+    if (!alvos.some(a => a.id === idDe(diario))) { await diario.delete(); resumoGeral.removidos++; }
   }
-  return resumo;
+  return resumoGeral;
 }
 
 // Ficha do Foundry ligada a uma carta. O mestre abre a de qualquer ator ou item com o mesmo nome; o jogador,
@@ -162,9 +191,10 @@ export function enquantoIsso(cenas, titulo, alheio) {
   return bloco;
 }
 
-// Cartão "Na última jornada": onde o grupo ficou, o que segue sem resposta e o que vem a seguir.
-// acoes: {abrirDiario?, fechar} — o cartão se remove sozinho ao fechar.
-export function cartaoJornada(raiz, jornada, acoes = {}, cenas = [], alheio = false) {
+// Cartão "Na última jornada": onde o grupo ficou, o que a visão viveu e descobriu no capítulo, o que segue sem resposta e
+// o que vem a seguir. acoes: {abrirDiario?, fechar} — o cartão se remove sozinho ao fechar. visao: a do diário, para
+// montar "Na última sessão…" só com o que ela tem.
+export function cartaoJornada(raiz, jornada, acoes = {}, cenas = [], alheio = false, visao = null) {
   const doCapitulo = tipo => cenas.filter(c => c.capitulo === jornada.capitulo && c.tipo === tipo);
   raiz.querySelector(':scope > .jornada-cartao')?.remove();
   const fundo = criar('div', 'jornada-cartao');
@@ -188,6 +218,7 @@ export function cartaoJornada(raiz, jornada, acoes = {}, cenas = [], alheio = fa
     parte.append(h, criar('p', '', jornada[chave]));
     cartao.append(parte);
   }
+  if (visao) desenharUltimaSessao(cartao, ultimaSessao(montarCodice(visao.registros, {ateEpisodio:visao.ate_episodio}), visao));
   const encerramento = doCapitulo('epilogo');
   if (encerramento.length) cartao.append(enquantoIsso(encerramento, 'E, enquanto isso…', alheio));
   const rodape = criar('div', 'jornada-rodape');
@@ -243,7 +274,13 @@ export function montarRegistros(raiz, visao, extras = {}) {
     const faixa = botao('jornada-faixa', icone('fa-scroll'), criar('span', '', 'Na última jornada'),
       criar('small', '', 'Capítulo ' + romano(visao.jornada.capitulo)));
     faixa.title = 'Onde o grupo ficou e o que vem a seguir';
-    faixa.onclick = () => cartaoJornada(raiz, visao.jornada, {}, visao.cenas ?? [], visao.tipo !== 'mestre');
+    faixa.onclick = () => cartaoJornada(raiz, visao.jornada, {}, visao.cenas ?? [], visao.tipo !== 'mestre', visao);
+    painel.append(faixa);
+  }
+  const caido = visao.tipo !== 'mestre' && visao.herois?.length === 1 ? visao.herois[0].morte : null;
+  if (caido) {
+    const faixa = criar('p', 'diario-encerrado');
+    faixa.append(icone('fa-cross'), criar('span', '', 'Diário encerrado · caiu em ' + caido.local + ', ' + caido.quando));
     painel.append(faixa);
   }
   const paralelas = visao.cenas ?? [];
@@ -281,6 +318,7 @@ export function montarRegistros(raiz, visao, extras = {}) {
       const corpo = criar('div', '');
       desenharHeroi(corpo, montarHeroi(h, codice, {ator, proprio:proprio && herois.length === 1}),
         {abrir:id => abrir(id, true), abrirAtor:ator?.abrir});
+      if (proprio && herois.length === 1) desenharUltimaSessao(corpo, ultimaSessao(codice, visao), {abrir:id => abrir(id, true)});
       pagina.append(corpo);
     }
     grade.replaceChildren(pagina);
@@ -328,7 +366,12 @@ export function montarRegistros(raiz, visao, extras = {}) {
       return;
     }
     if (categoria === 'heroi') { desenharHerois(); return; }
-    if (categoria === 'sessao') { const alvo = criar('div', 'pagina'); desenharSessao(alvo, sessao, {abrir:id => abrir(id, true)}); grade.replaceChildren(alvo); return; }
+    if (categoria === 'sessao') {
+      const alvo = criar('div', 'pagina');
+      desenharSessao(alvo, sessao, {abrir:id => abrir(id, true)});
+      desenharUltimaSessao(alvo, ultimaSessao(codice, visao), {abrir:id => abrir(id, true)});
+      grade.replaceChildren(alvo); return;
+    }
     const vistas = procurar(codice, busca.value, categoria).filter(f => f.categoria !== 'missao' && (!f.pertence_a || busca.value.trim()))
       .sort((a, b) => ordemCodice.indexOf(a.categoria)-ordemCodice.indexOf(b.categoria) || a.nome.localeCompare(b.nome, 'pt'));
     let grupoAtual = null;
@@ -346,6 +389,22 @@ export function montarRegistros(raiz, visao, extras = {}) {
       return [...titulo, carta];
     }));
     if (!vistas.length) grade.append(criar('p', 'vazio', 'Nada anotado com esse nome.'));
+    // Onde o termo aparece, capítulo a capítulo, dentro do que este diário tem.
+    const capitulos = ondeAparece(codice, busca.value);
+    if (capitulos.length) {
+      const bloco = criar('section', 'onde-aparece');
+      const cab = criar('h5', 'grupo-cartas'); cab.append(icone('fa-magnifying-glass'), criar('span', '', 'Onde aparece'));
+      bloco.append(cab);
+      for (const c of capitulos) {
+        bloco.append(criar('h6', '', c.capitulo ? 'Capítulo ' + romano(c.capitulo) : 'Sem capítulo'));
+        for (const a of c.achados) {
+          const linha = botao('achado-busca', criar('small', '', a.onde + (a.quando ? ' · ' + a.quando : '')), criar('b', '', a.nome), criar('span', '', a.trecho));
+          linha.onclick = () => abrir(a.ficha, true);
+          bloco.append(linha);
+        }
+      }
+      grade.append(bloco);
+    }
   };
 
   const chip = id => {

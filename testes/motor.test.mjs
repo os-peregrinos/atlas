@@ -85,8 +85,9 @@ test('pedidos em sequência rápida (arrastar o tempo) não se perdem nem usam u
 });
 
 test('um diário de mestre nunca integra a projeção do jogador',()=>{
-  globalThis.game={user:{isGM:false},journal:{contents:['mestre','personagem'].map(tipo=>({
-    testUserPermission:()=>true,getFlag:()=>({tipo})}))}};
+  const cabeca=tipo=>JSON.stringify({tipo,ate_episodio:1,registros:[],mapa:null,cenas:[],paginas:{}});
+  globalThis.game={user:{isGM:false},journal:{contents:['mestre','personagem'].map((tipo,i)=>({id:'d'+i,pages:{contents:[]},
+    testUserPermission:()=>true,getFlag:()=>({tipo,hash:'h'+i,dados:cabeca(tipo)})}))}};
   assert.deepEqual(consultarRegistros().map(x=>x.tipo),['personagem']);
 });
 

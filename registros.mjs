@@ -41,11 +41,11 @@ async function lerRotas(raiz, ate) {
     const pasta = join(raiz, 'campanha/cartografia/rotas');
     let arquivo;
     try { arquivo = JSON.parse(await readFile(join(pasta, 'ep'+nome+'.json'), 'utf8')); } catch (erro) { if (erro.code === 'ENOENT') continue; throw erro; }
-    Object.assign(rotas.pontos, Object.fromEntries(Object.entries(arquivo.pontos).map(([id, p]) => [ep+':'+id, {...p, id:ep+':'+id}])));
-    rotas.areas.push(...(arquivo.cartografia?.areas ?? []).map(a => ({...a, id:ep+':'+a.id})));
-    rotas.linhas.push(...(arquivo.cartografia?.linhas ?? []).map(l => ({...l, id:ep+':'+l.id})));
+    Object.assign(rotas.pontos, Object.fromEntries(Object.entries(arquivo.pontos).map(([id, p]) => [ep+':'+id, {...p, id:ep+':'+id, capitulo:ep}])));
+    rotas.areas.push(...(arquivo.cartografia?.areas ?? []).map(a => ({...a, id:ep+':'+a.id, capitulo:ep})));
+    rotas.linhas.push(...(arquivo.cartografia?.linhas ?? []).map(l => ({...l, id:ep+':'+l.id, capitulo:ep})));
     rotas.visao_pes = arquivo.cartografia?.visao_pes ?? rotas.visao_pes;
-    rotas.arvores.push(...(arquivo.cartografia?.arvores ?? []));
+    rotas.arvores.push(...(arquivo.cartografia?.arvores ?? []).map(a => ({...a, capitulo:ep})));
     // "1:casa" aponta para um ponto de um capítulo anterior; sem prefixo, o ponto é deste capítulo.
     const ponto = id => !id ? null : /^\d+:/.test(id) ? id : ep+':'+id;
     rotas.trechos.push(...arquivo.trechos.map(t => ({...t, id:ep+':'+t.id, episodio:ep, de:ponto(t.de), para:ponto(t.para)})));
@@ -57,7 +57,9 @@ async function lerRotas(raiz, ate) {
   return rotas;
 }
 
-function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
+// mortes: personagem -> {capitulo, evento, minuto...}; a sepultura só aparece para o mestre, para o próprio
+// personagem e para quem presenciou a morte.
+function montarMapa(rotas, jogadores, ids = null, nomeJogador = null, mortes = new Map()) {
   const meus = id => !ids || ids.has(id);
   const trechos = rotas.trechos.filter(t => !nomeJogador || t.personagens.includes(nomeJogador));
   const usados = new Set(trechos.flatMap(t => [t.de, t.para]).filter(Boolean));
@@ -85,29 +87,35 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
   }
   const jogador = jogadores.find(p => p.id === nomeJogador);
   const eventos = rotas.eventos.filter(e => !nomeJogador || (e.regra?.testemunhas
-    ? e.regra.testemunhas.includes(jogador.titulo) : norm(e.envolvidos).includes(norm(jogador.titulo))));
+    ? e.regra.testemunhas.includes(jogador.titulo) : norm(e.envolvidos).includes(norm(jogador.titulo)))
+    && !depoisDaMorte(mortes.get(nomeJogador), e.episodio, e.ordem));
   if (!trechos.length && !pontos.length) return null;
   const momentoDo = e => ({dia:e.dia, mes:e.mes, ano:e.ano, hora:e.hora+':'+(e.minuto||0)});
   // A régua cobre os percursos e os acontecimentos, para nenhum marco ficar fora dela.
   const horas = [...trechos.flatMap(t => [minutos(t.inicio.momento), minutos(t.fim.momento)]), ...eventos.map(e => minutos(momentoDo(e)))];
+  const viuMorrer = (id, morte) => !nomeJogador || id === nomeJogador || eventos.some(e => e.episodio === morte.capitulo && norm(e.titulo) === norm(morte.evento));
   return {
     unidade:'pes_e_milhas',
     inicio:Math.min(...horas), fim:Math.max(...horas),
     dia:base ? {dia:base.dia, mes:base.mes, ano:base.ano} : null,
     personagens:Object.fromEntries(jogadores.filter(p => trechos.some(t => t.personagens.includes(p.id)))
-      .map((p, i) => [p.id, {nome:p.titulo, cor:rotas.cores?.[p.titulo] ?? cores[i % cores.length]}])),
-    pontos:pontos.map(({id, nome, local_id, ponto, qualidade}) => ({id, nome, registro_id:local_id, ponto, qualidade})),
+      .map((p, i) => {
+        const morte = mortes.get(p.id);
+        return [p.id, {nome:p.titulo, cor:rotas.cores?.[p.titulo] ?? cores[i % cores.length],
+          ...(morte && viuMorrer(p.id, morte) ? {morte:{capitulo:morte.capitulo, minuto:minutos(morte.momento), quando:morte.quando, local:morte.local}} : {})}];
+      })),
+    pontos:pontos.map(({id, nome, local_id, ponto, qualidade, capitulo}) => ({id, nome, registro_id:local_id, ponto, qualidade, capitulo})),
     visao_pes:rotas.visao_pes,
-    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade})),
-    linhas:linhas.map(({id, nome, tipo, local_id, caminho, largura_pes, cenario, visao_pes, qualidade}) => ({id, nome, tipo, registro_id:local_id, caminho, largura_pes, cenario, visao_pes, qualidade})),
-    arvores:arvores.map(({ponto,raio_pes,tipo,visao_pes})=>({ponto,raio_pes,tipo,visao_pes})),
-    trechos:trechos.map(({id, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno}) => ({
-      id, personagens, de, para, caminho, ritmo, modo, tipo_via, terreno,
+    areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade, capitulo}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade, capitulo})),
+    linhas:linhas.map(({id, nome, tipo, local_id, caminho, largura_pes, cenario, visao_pes, qualidade, capitulo}) => ({id, nome, tipo, registro_id:local_id, caminho, largura_pes, cenario, visao_pes, qualidade, capitulo})),
+    arvores:arvores.map(({ponto, raio_pes, tipo, visao_pes, capitulo}) => ({ponto, raio_pes, tipo, visao_pes, capitulo})),
+    trechos:trechos.map(({id, episodio, personagens, inicio, fim, de, para, caminho, distancia, ritmo, modo, tipo_via, terreno}) => ({
+      id, capitulo:episodio, personagens, de, para, caminho, ritmo, modo, tipo_via, terreno,
       distancia:{valor:distancia?.valor, unidade:distancia?.unidade, qualidade:distancia?.qualidade},
       inicio:minutos(inicio.momento), fim:minutos(fim.momento)})),
     eventos:eventos.map(e => {
       const comum = jogador && e.regra?.reservado_a && !e.regra.reservado_a.includes(jogador.titulo);
-      return {ordem:e.ordem, titulo:comum && e.regra.titulo_comum || e.titulo, minuto:minutos(momentoDo(e)), local:e.local, resumo:comum ? e.regra.resumo_comum : e.resumo};
+      return {ordem:e.ordem, capitulo:e.episodio, titulo:comum && e.regra.titulo_comum || e.titulo, minuto:minutos(momentoDo(e)), local:e.local, resumo:comum ? e.regra.resumo_comum : e.resumo};
     })
   };
 }
@@ -117,9 +125,12 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null) {
 // "sabe" é o retrato de cada ficha no capítulo (vale o do capítulo mais recente até o gravado); "jornada" é o
 // fim do último capítulo gravado: estado do grupo, pontas soltas e o gancho para a próxima.
 async function lerAlmanaque(raiz, ate) {
-  const almanaque = {lugares:new Map(), pistas:[], escritos:[], missoes:new Map(), sabe:new Map(), nomes:new Map(), revelados:new Map(), jornada:null,
-    cenas:[], citacoes:[], perspectivas:new Map(), particulares:new Set()};
-  for (let cap = 1; cap <= ate; cap++) {
+  // saberes e nomes guardam o retrato e o nome de cada ficha em cada capítulo, para cada visão parar no seu.
+  const almanaque = {lugares:new Map(), pistas:[], escritos:[], missoes:new Map(), saberes:new Map(), nomes:new Map(), jornada:null,
+    cenas:[], citacoes:[], perspectivas:new Map(), particulares:new Set(), mortes:[]};
+  const anotar = (mapa, titulo, valor) => mapa.set(norm(titulo), [...(mapa.get(norm(titulo)) ?? []), {capitulo:cap, ...valor}]);
+  let cap;
+  for (cap = 1; cap <= ate; cap++) {
     let arquivo;
     try { arquivo = JSON.parse(await readFile(join(raiz, 'campanha/cartografia/almanaque/cap'+String(cap).padStart(2, '0')+'.json'), 'utf8')); }
     catch (erro) { if (erro.code === 'ENOENT') continue; throw erro; }
@@ -130,13 +141,10 @@ async function lerAlmanaque(raiz, ate) {
     almanaque.pistas.push(...(arquivo.pistas ?? []));
     almanaque.escritos.push(...(arquivo.escritos ?? []).map(e => ({...e, capitulo:cap})));
     for (const m of arquivo.missoes ?? []) almanaque.missoes.set(norm(m.ficha), m);
-    for (const [titulo, texto] of Object.entries(arquivo.sabe ?? {})) almanaque.sabe.set(norm(titulo), texto);
-    // nome que o grupo conhece neste capítulo; quando muda, fica registrado o capítulo e o nome anterior
-    for (const [titulo, nome] of Object.entries(arquivo.nomes ?? {})) {
-      const antes = almanaque.nomes.get(norm(titulo));
-      if (antes && norm(antes) !== norm(nome)) almanaque.revelados.set(norm(titulo), {capitulo:cap, antes});
-      almanaque.nomes.set(norm(titulo), nome);
-    }
+    for (const [titulo, texto] of Object.entries(arquivo.sabe ?? {})) anotar(almanaque.saberes, titulo, {texto});
+    for (const [titulo, nome] of Object.entries(arquivo.nomes ?? {})) anotar(almanaque.nomes, titulo, {nome});
+    // Mortes de personagens: o acontecimento em que caíram e, quando a crônica registra, as palavras que ficaram.
+    for (const m of arquivo.mortes ?? []) almanaque.mortes.push({...m, capitulo:cap});
     // Prólogo e epílogo: cenas paralelas aos aventureiros. Citações: o que foi contado ou lembrado em cena.
     for (const tipo of ['prologo', 'epilogo']) for (const c of arquivo[tipo] ?? [])
       almanaque.cenas.push({capitulo:cap, tipo, titulo:c.titulo, quando:c.quando || null, local:doMundo(c.local) || null, texto:doMundo(c.texto)});
@@ -152,12 +160,20 @@ async function lerAlmanaque(raiz, ate) {
 }
 const corrido = texto => String(texto ?? '').replace(/\s+/g, ' ').trim();
 const primeiroNome = nome => String(nome).split(' ')[0];
+const ateO = (lista, cap) => (lista ?? []).filter(x => x.capitulo <= cap);
 
-// Nome com que o grupo conhece a ficha no capítulo gravado: o último título do catálogo que a citou.
-function nomeNoCapitulo(almanaque, titulo) {
-  const conhecido = almanaque.nomes.get(norm(titulo)) ?? titulo;
-  const revelado = almanaque.revelados.get(norm(titulo));
-  return {conhecido, revelado:revelado && norm(conhecido) === norm(titulo) ? revelado : null};
+// Retrato da ficha no capítulo: o do capítulo mais recente até ele, sem antecipar os seguintes.
+const retratoAte = (almanaque, titulo, cap) => doMundo(ateO(almanaque.saberes.get(norm(titulo)), cap).at(-1)?.texto);
+
+// Nome com que o grupo conhece a ficha até o capítulo: o último título do catálogo que a citou. Quando ele
+// voltou a ser o verdadeiro, a revelação guarda o capítulo e o nome de antes.
+function nomeNoCapitulo(almanaque, titulo, cap) {
+  const lista = ateO(almanaque.nomes.get(norm(titulo)), cap);
+  const conhecido = lista.at(-1)?.nome ?? titulo;
+  let revelado = null;
+  if (norm(conhecido) === norm(titulo)) for (let i = lista.length - 1; i > 0 && !revelado; i--)
+    if (norm(lista[i - 1].nome) !== norm(lista[i].nome)) revelado = {capitulo:lista[i].capitulo, antes:lista[i - 1].nome};
+  return {conhecido, revelado};
 }
 
 const campo = c => c?.estado === 'nao_confirmado' || /^nenhum/i.test(c?.texto ?? '') ? '' : doMundo(c?.texto).replace(/\.$/, '');
@@ -176,14 +192,14 @@ function segmentos(d, ate, almanaque) {
     capitulo:s.episodio, titulo:s.titulo, situacao:texto(s.situacao), quando:texto(s.inicio).replace(/\s*CV/, ''),
     local:texto(s.local).split(',')[0].trim(),
     envolvidos:texto(s.envolvidos).split(/\s*[;,]\s*|\s+e\s+(?=[A-ZÀ-Ý])/).map(x => x.trim().replace(/\.$/, '')).filter(Boolean)
-      .map(nome => almanaque.nomes.get(norm(nome)) ?? nome),
+      .map(nome => nomeNoCapitulo(almanaque, nome, ate).conhecido),
     desfecho:doMundo(s.desfecho)
   }));
 }
 
 // As cenas que um personagem viveu parado em cada ponto: da chegada até a partida seguinte. Cena no meio do caminho não
 // pertence a ponto nenhum; na mesma hora de uma chegada, vale o ponto a que se chegou.
-function cenasDosPontos(rotas, jogador) {
+function cenasDosPontos(rotas, jogador, morte) {
   const base = primeiroDia(rotas.trechos), minutos = m => minutosDesde(base, m), cenas = new Map();
   const meus = rotas.trechos.filter(t => t.personagens.includes(jogador.id))
     .map(t => ({...t, saida:minutos(t.inicio.momento), chegada:minutos(t.fim.momento)})).sort((a, b) => a.saida - b.saida || a.chegada - b.chegada);
@@ -191,7 +207,7 @@ function cenasDosPontos(rotas, jogador) {
   if (meus[0]?.de) paradas.unshift({ponto:meus[0].de, de:-Infinity, ate:meus[0].saida});
   for (const e of rotas.eventos) {
     const estava = e.regra?.testemunhas ? e.regra.testemunhas.includes(jogador.titulo) : norm(e.envolvidos).includes(norm(jogador.titulo));
-    if (!estava) continue;
+    if (!estava || depoisDaMorte(morte, e.episodio, e.ordem)) continue;
     const quando = minutos({dia:e.dia, mes:e.mes, ano:e.ano, hora:e.hora+':'+(e.minuto || 0)});
     const parada = paradas.filter(p => p.ponto && p.de <= quando && quando <= p.ate).at(-1);
     if (!parada) continue;
@@ -240,19 +256,40 @@ function darLugarAosPontos(destino, almanaque, fichas, cenas) {
   }
 }
 
+// Depois de morrer, um personagem não presencia mais nada, nem o próprio sepultamento.
+const depoisDaMorte = (morte, episodio, ordem) => Boolean(morte) && (episodio > morte.capitulo || episodio === morte.capitulo && ordem > morte.ordem);
+
+// Mortes dos heróis até o capítulo: o acontecimento do mapa em que caíram dá o dia, a hora e o lugar.
+function mortesDosHerois(almanaque, jogadores, rotas) {
+  const mortes = new Map();
+  for (const m of almanaque.mortes) {
+    const pj = jogadores.find(p => norm(p.titulo) === norm(m.personagem));
+    if (!pj) throw Error('Morte de quem não é personagem: ' + m.personagem);
+    const e = rotas.eventos.find(x => x.episodio === m.capitulo && norm(x.titulo) === norm(m.evento));
+    if (!e) throw Error('Morte sem o acontecimento no mapa: ' + m.evento);
+    const palavras = String(m.palavras ?? '').trim();
+    if (bastidor.test(palavras)) throw Error('Palavras de bastidor na morte de ' + m.personagem);
+    mortes.set(pj.id, {capitulo:m.capitulo, evento:e.titulo, ordem:e.ordem, momento:{dia:e.dia, mes:e.mes, ano:e.ano, hora:e.hora + ':' + (e.minuto || 0)},
+      quando:(e.data_texto ?? `${e.dia} de ${e.mes} de ${e.ano} CV`).replace(/\s*CV$/, '') + ', ' + (e.horario_texto ?? `${String(e.hora).padStart(2, '0')}h${String(e.minuto || 0).padStart(2, '0')}m`),
+      local:String(e.local ?? '').split(',')[0].trim(), palavras:palavras || null});
+  }
+  return mortes;
+}
+
 // Números da jornada de um herói até o capítulo: caminho a pé, dias de estrada, lugares, combates e capítulos.
-function heroi(pj, rotas, eventos, almanaque, mestre) {
+function heroi(pj, rotas, eventos, almanaque, mestre, morte, viveu) {
   const meus = rotas.trechos.filter(t => t.personagens.includes(pj.id));
   const pes = meus.reduce((soma, t) => soma + (t.distancia?.unidade === 'pes' ? t.distancia.valor ?? 0 : 0), 0);
   const dias = new Set(meus.map(t => [t.inicio.momento.dia, t.inicio.momento.mes, t.inicio.momento.ano].join(' ')));
   const lugares = new Set(meus.flatMap(t => [t.de, t.para]).filter(Boolean).map(id => rotas.pontos[id]?.local_id ?? id));
   const nome = norm(pj.titulo), curto = norm(primeiroNome(pj.titulo));
-  const presente = e => { const t = norm(e.dados_categoria?.registro_do_evento?.envolvidos?.texto); return t.includes(nome) || t.includes(curto + ','); };
+  const presente = e => { const t = norm(e.dados_categoria?.registro_do_evento?.envolvidos?.texto); return (t.includes(nome) || t.includes(curto + ',')) && viveu(pj.id, e); };
   const capitulos = [...new Set(eventos.filter(presente).map(e => e.historico[0].revelacao.episodio))].sort((a, b) => a - b);
   const combates = mestre.filter(r => r.categoria === 'combate').flatMap(r => (r.combate ?? []).map(c => ({...c, registro_id:r.id})))
     .filter(c => c.envolvidos.some(e => norm(e) === nome))
     .sort((a, b) => a.capitulo - b.capitulo || String(a.quando).localeCompare(String(b.quando), 'pt', {numeric:true}));
-  return {id:pj.id, nome:pj.titulo, retrato:doMundo(almanaque.sabe.get(nome)), capitulos,
+  return {id:pj.id, nome:pj.titulo, retrato:retratoAte(almanaque, pj.titulo, capitulos.at(-1) ?? 0), capitulos,
+    ...(morte ? {morte:{capitulo:morte.capitulo, quando:morte.quando, local:morte.local, evento:morte.evento, palavras:morte.palavras}} : {}),
     caminho:{pes:Math.round(pes), dias:dias.size, lugares:lugares.size},
     combates:combates.map(({registro_id, capitulo, titulo, quando, local, situacao}) => ({registro_id, capitulo, titulo, quando, local, situacao})),
     acontecimentos:eventos.filter(presente).length};
@@ -267,24 +304,32 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   // Só o que os personagens viveram conta para saber quem viu o quê; prólogo, epílogo e citações ficam de fora.
   const vivido = e => !/pr[oó]logo|ep[ií]logo|cita[cç][aã]o/i.test(e.dados_categoria?.registro_do_evento?.categoria?.texto ?? '');
   const eventos = (await lerPasta(raiz, 'Eventos')).filter(e => e.historico?.[0]?.revelacao?.episodio <= ateEpisodio && vivido(e));
+  const perspectiva = (cap, titulo) => almanaque.perspectivas.get(cap+'|'+norm(titulo));
+  const rotas = await lerRotas(raiz, ateEpisodio);
+  for (const e of rotas.eventos) e.regra = perspectiva(e.episodio, e.titulo);
+  const mortes = mortesDosHerois(almanaque, jogadores, rotas);
+  const ordemDe = new Map(rotas.eventos.map(e => [e.episodio+'|'+norm(e.titulo), e.ordem]));
+  const viveu = (id, e) => !depoisDaMorte(mortes.get(id), e.historico[0].revelacao.episodio, ordemDe.get(e.historico[0].revelacao.episodio+'|'+norm(e.titulo)));
   // presença: chave do instante -> conjunto de personagens; nome de entidade -> conjunto, por evento
   const presentes = new Map();
   const noEvento = [];
-  const perspectiva = (cap, titulo) => almanaque.perspectivas.get(cap+'|'+norm(titulo));
   const lugar = local => norm(local).split(',')[0].trim().replace(/\.$/, '');
   for (const e of eventos) {
     const texto = norm(e.dados_categoria?.registro_do_evento?.envolvidos?.texto);
     const regra = perspectiva(e.historico[0].revelacao.episodio, e.titulo);
-    const quem = jogadores.filter(p => regra?.testemunhas ? regra.testemunhas.includes(p.titulo) : texto.includes(norm(p.titulo)) || texto.includes(norm(p.titulo.split(' ')[0]) + ',') ).map(p => p.id);
+    const quem = jogadores.filter(p => regra?.testemunhas ? regra.testemunhas.includes(p.titulo) : texto.includes(norm(p.titulo)) || texto.includes(norm(p.titulo.split(' ')[0]) + ',') ).filter(p => viveu(p.id, e)).map(p => p.id);
     if (!quem.length) continue;
     const r = e.historico[0].revelacao;
-    noEvento.push({texto, quem, regra, local:lugar(r.local), chave:chave(r), conhecido:!horaDesconhecida(r)});
+    noEvento.push({texto, quem, regra, episodio:r.episodio, local:lugar(r.local), chave:chave(r), conhecido:!horaDesconhecida(r)});
     if (!horaDesconhecida(r)) {
       const atual = presentes.get(chave(r)) ?? new Set();
       quem.forEach(id => atual.add(id));
       presentes.set(chave(r), atual);
     }
   }
+  // Último capítulo em que cada personagem esteve à mesa, fora os capítulos particulares de outros: até ali ele sabe
+  // o que o grupo soube. Um personagem morto para no capítulo da morte.
+  const ultimaMesa = id => Math.max(0, ...noEvento.filter(ev => ev.quem.includes(id) && !almanaque.particulares.has(ev.episodio)).map(ev => ev.episodio));
   const mestre = [];
   const porPersonagem = new Map(jogadores.map(p => [p.id, {id:p.id, nome:p.titulo, registros:[]}]));
   for (const [pasta, categoria] of Object.entries(categorias)) {
@@ -300,8 +345,8 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
       // dela passa do capítulo gravado. Frases de bastidor ("episódio", "dossiê"...) nunca seguem.
       const completa = !almanaque.particulares.has(ateEpisodio) && entradas.length === (d.historico ?? []).length;
       // Retrato do capítulo: o que a crônica diz da ficha naquele ponto, sem antecipar os seguintes.
-      const retrato = doMundo(almanaque.sabe.get(nome));
-      const {conhecido, revelado} = nomeNoCapitulo(almanaque, d.titulo);
+      const retrato = retratoAte(almanaque, d.titulo, ateEpisodio);
+      const {conhecido, revelado} = nomeNoCapitulo(almanaque, d.titulo, ateEpisodio);
       const combate = categoria === 'combate' ? segmentos(d, ateEpisodio, almanaque) : null;
       // Bestiário: espécie e natureza são o que se vê ao primeiro olhar; capacidades e fraquezas só seguem
       // quando nada da ficha passa do capítulo gravado.
@@ -331,17 +376,22 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
         if (!visiveis.length) continue;
         const pj = jogadores.find(p => p.id === id);
         const meus = combate?.filter(c => c.envolvidos.some(e => norm(e) === norm(pj.titulo)));
-        const viuNome = revelado && (!almanaque.particulares.has(revelado.capitulo)
-          || visiveis.some(h => h.revelacao.episodio >= revelado.capitulo));
-        destino.registros.push({id:d.id, categoria, nome:revelado && !viuNome ? revelado.antes : conhecido, ...(viuNome ? {revelado} : {}),
-          ...(retrato && !almanaque.particulares.has(ateEpisodio) ? {resumo:retrato} : {}), ...(meus?.length ? {combate:meus} : {}),
+        // Cada personagem vê a ficha como ela era no último capítulo em que esteve à mesa: o retrato e o nome que o
+        // grupo conhecia então. Quem morreu para no capítulo da morte. Uma revelação feita num capítulo particular de
+        // que ele não participou não chega a ele.
+        const contato = Math.max(...visiveis.map(h => h.revelacao.episodio)), sabeAte = Math.max(contato, ultimaMesa(id));
+        let {conhecido:nomeVisto, revelado:rev} = nomeNoCapitulo(almanaque, d.titulo, sabeAte);
+        if (rev && almanaque.particulares.has(rev.capitulo) && contato < rev.capitulo) { nomeVisto = rev.antes; rev = null; }
+        const visto = retratoAte(almanaque, d.titulo, sabeAte);
+        destino.registros.push({id:d.id, categoria, nome:nomeVisto, ...(rev ? {revelado:rev} : {}),
+          ...(visto && !almanaque.particulares.has(ateEpisodio) ? {resumo:visto} : {}), ...(meus?.length ? {combate:meus} : {}),
           ...(perfil ? {perfil:{especie:perfil.especie, natureza:perfil.natureza}} : {}), historico:visiveis.map(resumo)});
       }
     }
   }
   // Pistas e missões do almanaque: o mestre recebe todas; cada personagem, só o que ouviu ou assumiu.
   const porTitulo = new Map(mestre.map(r => [norm(r.nome), r]));
-  const comoConhecido = texto => texto && almanaque.nomes.get(norm(texto)) || texto;
+  const comoConhecido = (texto, cap = ateEpisodio) => texto && nomeNoCapitulo(almanaque, texto, cap).conhecido || texto;
   const idDoPj = new Map(jogadores.map(p => [norm(p.titulo), p.id]));
   const comoPista = x => ({tipo:x.tipo, capitulo:Number(/^cap(\d+)/.exec(x.id ?? '')?.[1]) || null, texto:doMundo(x.texto), de:x.de ?? null, local:x.local ?? null,
     quando:[x.data, x.horario].filter(Boolean).join(', ') || null, ouvido_por:(x.ouvintes ?? []).map(primeiroNome)});
@@ -349,7 +399,7 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
     assumida_por:(m.assumida_por ?? []).map(primeiroNome)});
   const fichaDo = (destino, base) => {
     let r = destino.registros.find(x => x.id === base.id);
-    if (!r) { r = {id:base.id, categoria:base.categoria, nome:base.conhecido_como ?? base.nome, historico:[]}; destino.registros.push(r); }
+    if (!r) { r = {id:base.id, categoria:base.categoria, nome:comoConhecido(base.nome, ultimaMesa(destino.id)), historico:[]}; destino.registros.push(r); }
     return r;
   };
   // Escritos: as palavras de um documento, copiadas no capítulo em que o grupo o teve em mãos. O mestre recebe todos;
@@ -457,43 +507,42 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   mestre.sort(ordem);
   const personagens = [...porPersonagem.values()].filter(p => p.registros.length);
   personagens.forEach(p => p.registros.sort(ordem));
-  const rotas = await lerRotas(raiz, ateEpisodio);
-  for (const e of rotas.eventos) e.regra = perspectiva(e.episodio, e.titulo);
-  const mapaMestre = montarMapa(rotas, jogadores);
+  const mapaMestre = montarMapa(rotas, jogadores, null, null, mortes);
   const pais = new Map((await lerPasta(raiz, 'Locais')).map(d => [d.id, String(d.dados_categoria?.atlas?.pertence_a?.texto ?? '').trim().replace(/\.$/, '')]));
-  const fichasDeLugar = new Map(mestre.filter(r => r.categoria === 'local').map(r => [r.id, {id:r.id, titulo:r.nome, pertence_a:pais.get(r.id) ?? '', nome:r.conhecido_como ?? r.nome,
-    retrato:almanaque.particulares.has(ateEpisodio) ? '' : doMundo(almanaque.sabe.get(norm(r.nome)))}]));
+  // Fichas de lugar como cada visão as conhece: o mestre no capítulo gravado, o personagem no último em que esteve à mesa.
+  const lugaresAte = cap => new Map(mestre.filter(r => r.categoria === 'local').map(r => [r.id, {id:r.id, titulo:r.nome, pertence_a:pais.get(r.id) ?? '',
+    nome:nomeNoCapitulo(almanaque, r.nome, cap).conhecido, retrato:almanaque.particulares.has(ateEpisodio) ? '' : retratoAte(almanaque, r.nome, cap)}]));
   const todas = new Map();
   personagens.forEach(p => {
     const andou = rotas.trechos.filter(t => t.personagens.includes(p.id)).flatMap(t => [t.de, t.para]).map(id => rotas.pontos[id]?.local_id);
     const ids = new Set([...p.registros.map(r => r.id), ...andou]);
-    p.mapa = montarMapa(rotas, jogadores, ids, p.id);
-    const cenas = cenasDosPontos(rotas, jogadores.find(j => j.id === p.id));
+    p.mapa = montarMapa(rotas, jogadores, ids, p.id, mortes);
+    const cenas = cenasDosPontos(rotas, jogadores.find(j => j.id === p.id), mortes.get(p.id));
     for (const [ponto, lista] of cenas) {
       const juntas = todas.get(ponto) ?? new Map();
       lista.forEach(c => juntas.set(c.episodio+'|'+c.ordem, c));
       todas.set(ponto, juntas);
     }
-    darLugarAosPontos(p, almanaque, fichasDeLugar, cenas);
+    darLugarAosPontos(p, almanaque, lugaresAte(ultimaMesa(p.id)), cenas);
     p.registros.sort(ordem);
   });
   const doMestre = {registros:mestre, mapa:mapaMestre};
-  darLugarAosPontos(doMestre, almanaque, fichasDeLugar, new Map([...todas].map(([ponto, lista]) =>
+  darLugarAosPontos(doMestre, almanaque, lugaresAte(ateEpisodio), new Map([...todas].map(([ponto, lista]) =>
     [ponto, [...lista.values()].sort((a, b) => a.episodio - b.episodio || a.ordem - b.ordem)])));
   mestre.sort(ordem);
   // O fim da jornada vai ao mestre e a quem esteve no último capítulo gravado.
   const noUltimo = new Set(noEvento.filter(ev => eventos.some(e => chave(e.historico[0].revelacao) === ev.chave
     && e.historico[0].revelacao.episodio === ateEpisodio)).flatMap(ev => ev.quem));
   if (almanaque.jornada && !almanaque.particulares.has(ateEpisodio)) personagens.forEach(p => { if (noUltimo.has(p.id)) p.jornada = almanaque.jornada; });
-  const herois = jogadores.map(p => heroi(p, rotas, eventos, almanaque, mestre)).filter(h => h.capitulos.length);
+  const herois = jogadores.map(p => heroi(p, rotas, eventos, almanaque, mestre, mortes.get(p.id), viveu)).filter(h => h.capitulos.length);
   // Cenas paralelas: o mestre recebe todas; cada personagem, as dos capítulos em que esteve à mesa.
   const cenas = almanaque.cenas.filter(c => c.texto);
   personagens.forEach(p => { const caps = herois.find(h => h.id === p.id)?.capitulos ?? []; p.cenas = cenas.filter(c => caps.includes(c.capitulo) && !almanaque.particulares.has(c.capitulo)); });
   personagens.forEach(p => { p.heroi = herois.find(h => h.id === p.id) ?? null; });
-  // Nomes que aparecem dentro de pistas e missões seguem o nome conhecido no capítulo.
-  for (const r of [...mestre, ...personagens.flatMap(p => p.registros)]) {
-    if (r.pedido_por) r.pedido_por = comoConhecido(r.pedido_por);
-    r.rumores?.forEach(x => { if (x.de) x.de = comoConhecido(x.de); });
+  // Nomes que aparecem dentro de pistas e missões seguem o nome conhecido no capítulo de cada visão.
+  for (const [lista, cap] of [[mestre, ateEpisodio], ...personagens.map(p => [p.registros, ultimaMesa(p.id)])]) for (const r of lista) {
+    if (r.pedido_por) r.pedido_por = comoConhecido(r.pedido_por, cap);
+    r.rumores?.forEach(x => { if (x.de) x.de = comoConhecido(x.de, cap); });
   }
   return {versao:2, ate_episodio:ateEpisodio, mestre, mapa:mapaMestre, personagens, herois, cenas,
     ...(almanaque.jornada ? {jornada:almanaque.jornada} : {})};
