@@ -192,9 +192,104 @@ export function enquantoIsso(cenas, titulo, alheio) {
   return bloco;
 }
 
-// Cartão "Na última jornada": onde o grupo ficou, o que a visão viveu e descobriu no capítulo, o que segue sem resposta e
-// o que vem a seguir. acoes: {abrirDiario?, fechar} — o cartão se remove sozinho ao fechar. visao: a do diário, para
-// montar "Na última sessão…" só com o que ela tem.
+// Cartão "Na última jornada": onde o grupo parou, o que falta resolver, os mistérios e os prazos, em peças curtas.
+// Passar o mouse (ou o foco) numa peça abre a explicação inteira. Sem painel, mostra o fim do capítulo em texto corrido.
+// acoes: {abrirDiario?, fechar, pergunta?} — o cartão se remove sozinho ao fechar. visao: a do diário.
+const diasAte = (painel, prazo) => painel.dia && prazo.mes === painel.mes ? prazo.dia - painel.dia : null;
+const quandoFalta = n => n === null ? '' : n < 0 ? 'já passou' : n === 0 ? 'hoje' : n === 1 ? 'amanhã' : 'em ' + n + ' dias';
+
+function dicaDaJornada(cartao, codice) {
+  const dica = criar('div', 'jornada-dica'); dica.hidden = true; dica.setAttribute('role', 'tooltip');
+  dica.id = 'jornada-dica'; cartao.append(dica);
+  let fixa = null;
+  const mostrar = (alvo, peca) => {
+    const ficha = peca.ficha ? codice?.fichas.find(f => f.id === peca.ficha) : null;
+    const cab = criar('div', 'dica-cabeca'); cab.append(criar('b', '', peca.titulo));
+    if (peca.rotulo) cab.append(criar('small', '', peca.rotulo));
+    dica.replaceChildren(cab);
+    if (peca.texto) dica.append(criar('p', '', peca.texto));
+    if (ficha) {
+      const m = criar('p', 'dica-missao'); m.append(icone('fa-scroll'), criar('span', '', ficha.nome + (ficha.situacao ? ' · ' + ficha.situacao : '')));
+      dica.append(m);
+    }
+    dica.hidden = false;
+    const c = cartao.getBoundingClientRect(), a = alvo.getBoundingClientRect();
+    const largura = Math.min(320, c.width - 24);
+    dica.style.width = largura + 'px';
+    dica.style.left = Math.max(12, Math.min(a.left - c.left, c.width - largura - 12)) + 'px';
+    const abaixo = a.bottom - c.top + cartao.scrollTop + 6;
+    dica.style.top = abaixo + 'px';
+    if (abaixo + dica.offsetHeight > cartao.scrollTop + cartao.clientHeight)
+      dica.style.top = Math.max(cartao.scrollTop + 8, a.top - c.top + cartao.scrollTop - dica.offsetHeight - 6) + 'px';
+    alvo.setAttribute('aria-describedby', dica.id);
+  };
+  const esconder = alvo => { if (fixa) return; dica.hidden = true; alvo?.removeAttribute('aria-describedby'); };
+  const ligar = (alvo, peca) => {
+    alvo.onpointerenter = () => { if (!fixa) mostrar(alvo, peca); };
+    alvo.onpointerleave = () => esconder(alvo);
+    alvo.onfocus = () => { if (!fixa) mostrar(alvo, peca); };
+    alvo.onblur = () => esconder(alvo);
+    alvo.onclick = () => { if (fixa === alvo) { fixa = null; esconder(alvo); } else { fixa = null; mostrar(alvo, peca); fixa = alvo; } };
+  };
+  const soltar = () => { if (!fixa) return false; const a = fixa; fixa = null; esconder(a); return true; };
+  return {ligar, soltar};
+}
+
+function desenharPainel(cartao, jornada, codice, dica) {
+  const p = jornada.painel;
+  const onde = criar('section', 'parte-estado painel-onde');
+  const h = criar('h4'); h.append(icone('fa-campground'), criar('span', '', 'Onde paramos' + (p.local ? ' · ' + p.local : '')));
+  onde.append(h);
+  const herois = criar('div', 'painel-herois');
+  for (const x of p.herois) {
+    const b = botao('painel-heroi');
+    const ponto = criar('span', 'ponto'); if (x.cor) ponto.style.background = x.cor;
+    b.append(ponto, criar('span', '', x.nome.split(' ')[0] + (x.estado ? ' · ' + x.estado : '')));
+    dica.ligar(b, {titulo:x.nome, rotulo:x.estado, texto:x.texto});
+    herois.append(b);
+  }
+  onde.append(herois);
+  cartao.append(onde);
+  const lista = (classe, ic, rotulo, pecas) => {
+    const caixa = criar('section', 'painel-caixa ' + classe);
+    const t = criar('h4'); t.append(icone(ic), criar('span', '', rotulo)); caixa.append(t);
+    const ul = criar('ul');
+    for (const x of pecas) {
+      const b = botao('painel-peca', criar('span', '', x.titulo));
+      dica.ligar(b, x);
+      const li = criar('li'); li.append(b); ul.append(li);
+    }
+    caixa.append(ul);
+    return caixa;
+  };
+  if (p.resolver.length || p.misterios.length) {
+    const grade = criar('div', 'parte-pontas painel-grade');
+    if (p.resolver.length) grade.append(lista('painel-resolver', 'fa-list-check', 'A resolver', p.resolver));
+    if (p.misterios.length) grade.append(lista('painel-misterios', 'fa-circle-question', 'Mistérios', p.misterios));
+    cartao.append(grade);
+  }
+  if (p.prazos.length) {
+    const sec = criar('section', 'painel-prazos');
+    const t = criar('h4'); t.append(icone('fa-hourglass-half'), criar('span', '', 'Prazos')); sec.append(t);
+    const fila = criar('div', 'fila-prazos');
+    for (const x of p.prazos) {
+      const falta = quandoFalta(diasAte(p, x));
+      const quando = x.dia + ' de ' + x.mes;
+      const b = botao('painel-prazo', criar('small', '', [falta, quando].filter(Boolean).join(' · ')), criar('b', '', x.titulo));
+      dica.ligar(b, {...x, rotulo:quando});
+      fila.append(b);
+    }
+    sec.append(fila);
+    cartao.append(sec);
+  }
+  if (jornada.gancho) {
+    const sec = criar('section', 'parte-gancho');
+    const t = criar('h4'); t.append(icone('fa-route'), criar('span', '', 'A seguir'));
+    sec.append(t, criar('p', '', jornada.gancho));
+    cartao.append(sec);
+  }
+}
+
 export function cartaoJornada(raiz, jornada, acoes = {}, cenas = [], alheio = false, visao = null) {
   const doCapitulo = tipo => cenas.filter(c => c.capitulo === jornada.capitulo && c.tipo === tipo);
   raiz.querySelector(':scope > .jornada-cartao')?.remove();
@@ -204,50 +299,41 @@ export function cartaoJornada(raiz, jornada, acoes = {}, cenas = [], alheio = fa
   cartao.setAttribute('aria-label', 'Na última jornada');
   const topo = criar('div', 'jornada-topo');
   const selo = criar('span', 'selo-jornada'); selo.append(icone('fa-scroll'));
-  const titulos = criar('div');
-  titulos.append(criar('small', '', 'Na última jornada'),
-    criar('h3', '', 'Capítulo ' + romano(jornada.capitulo) + (jornada.titulo ? ' · ' + jornada.titulo : '')));
+  const titulos = criar('div', 'jornada-titulos');
+  titulos.append(criar('small', '', 'Na última jornada · Capítulo ' + romano(jornada.capitulo)), criar('h3', '', jornada.titulo || ''));
+  if (jornada.painel?.momento) titulos.append(criar('span', 'jornada-momento', jornada.painel.momento));
   topo.append(selo, titulos);
   cartao.append(topo);
-  // Cartas de abertura: o capítulo em cinco cartões curtos; cada um leva à sua parte, que continua inteira logo abaixo.
-  const u = visao ? ultimaSessao(montarCodice(visao.registros, {ateEpisodio:visao.ate_episodio}), visao) : null;
-  const cartas = criar('div', 'cartas-abertura');
-  const carta = (ic, rotulo, texto, alvo) => {
-    if (!texto) return;
-    const b = botao('carta-abertura', icone(ic));
-    const t = criar('span', 'texto'); t.append(criar('small', '', rotulo), criar('b', '', texto));
-    b.append(t);
-    b.title = texto;
-    b.onclick = () => cartao.querySelector(alvo)?.scrollIntoView({behavior:'smooth', block:'start'});
-    cartas.append(b);
-  };
+  const codice = visao ? montarCodice(visao.registros, {ateEpisodio:visao.ate_episodio}) : null;
+  const dica = dicaDaJornada(cartao, codice);
   const pergunta = acoes.pergunta?.texto ? acoes.pergunta : null;
-  carta('fa-circle-question', 'O mestre pergunta', pergunta?.texto, '.pergunta-mestre');
-  carta('fa-campground', 'Onde ficamos', jornada.estado ? jornada.estado.split(/(?<=[.!?])\s/)[0] : '', '.parte-estado');
-  carta('fa-feather', 'Um momento', u?.vividos.at(-1)?.titulo, '.ultima-sessao');
-  carta('fa-magnifying-glass', 'Descobertas', u?.descobertas.length ? u.descobertas.length + (u.descobertas.length === 1 ? ' pista nova' : ' pistas novas') : '', '.ultima-sessao');
-  carta('fa-user', 'Rostos', u?.conhecidos.filter(c => c.categoria === 'npc').length ? u.conhecidos.filter(c => c.categoria === 'npc').map(c => c.nome).slice(0, 3).join(', ') : '', '.ultima-sessao');
-  carta('fa-route', 'O que vem', jornada.gancho ? jornada.gancho.split(/(?<=[.!?])\s/)[0] : '', '.parte-gancho');
-  if (cartas.children.length) cartao.append(cartas);
   if (pergunta) {
     const bloco = criar('section', 'pergunta-mestre');
     const h = criar('h4'); h.append(icone('fa-circle-question'), criar('span', '', 'O mestre pergunta'));
     bloco.append(h, criar('p', '', pergunta.texto));
     cartao.append(bloco);
   }
-  const abertura = doCapitulo('prologo');
-  if (abertura.length) cartao.append(enquantoIsso(abertura, 'Enquanto isso, longe dali…', alheio));
-  for (const [chave, rotulo, ic] of [['estado', 'Onde ficamos', 'fa-campground'], ['pontas', 'O que segue sem resposta', 'fa-circle-question'],
-    ['gancho', 'O que vem a seguir', 'fa-route']]) {
+  if (jornada.painel) desenharPainel(cartao, jornada, codice, dica);
+  else for (const [chave, rotulo, ic] of [['estado', 'Onde paramos', 'fa-campground'], ['pontas', 'O que segue sem resposta', 'fa-circle-question'],
+    ['gancho', 'A seguir', 'fa-route']]) {
     if (!jornada[chave]) continue;
     const parte = criar('section', 'parte-' + chave);
     const h = criar('h4'); h.append(icone(ic), criar('span', '', rotulo));
     parte.append(h, criar('p', '', jornada[chave]));
     cartao.append(parte);
   }
-  if (u) desenharUltimaSessao(cartao, u);
-  const encerramento = doCapitulo('epilogo');
-  if (encerramento.length) cartao.append(enquantoIsso(encerramento, 'E, enquanto isso…', alheio));
+  // O resto do capítulo fica guardado num "Rever o capítulo", fechado: a cena de abertura, a última sessão e o epílogo.
+  const abertura = doCapitulo('prologo'), encerramento = doCapitulo('epilogo');
+  const u = codice ? ultimaSessao(codice, visao) : null;
+  if (abertura.length || u || encerramento.length) {
+    const mais = criar('details', 'jornada-mais');
+    const resumo = criar('summary'); resumo.append(icone('fa-book-open'), criar('span', '', 'Rever o capítulo'));
+    mais.append(resumo);
+    if (abertura.length) mais.append(enquantoIsso(abertura, 'Enquanto isso, longe dali…', alheio));
+    if (u) desenharUltimaSessao(mais, u);
+    if (encerramento.length) mais.append(enquantoIsso(encerramento, 'E, enquanto isso…', alheio));
+    cartao.append(mais);
+  }
   const rodape = criar('div', 'jornada-rodape');
   const sair = () => { fundo.remove(); acoes.fechar?.(); };
   if (acoes.abrirDiario) {
@@ -261,7 +347,7 @@ export function cartaoJornada(raiz, jornada, acoes = {}, cenas = [], alheio = fa
   cartao.append(rodape);
   fundo.append(cartao);
   fundo.onclick = e => { if (e.target === fundo) sair(); };
-  fundo.onkeydown = e => { if (e.key === 'Escape') sair(); };
+  fundo.onkeydown = e => { if (e.key === 'Escape' && !dica.soltar()) sair(); };
   raiz.append(fundo);
   seguir.focus();
   return fundo;

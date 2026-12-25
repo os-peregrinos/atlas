@@ -167,10 +167,37 @@ async function lerAlmanaque(raiz, ate) {
       const j = arquivo.jornada;
       const jornada = {capitulo:cap, titulo:arquivo.titulo ?? '', estado:doMundo(j.estado_final),
         pontas:doMundo(j.pontas_soltas), gancho:doMundo(j.gancho)};
-      if (jornada.estado || jornada.pontas || jornada.gancho) almanaque.jornada = jornada;
+      if (arquivo.painel) jornada.painel = painelDoMundo(arquivo.painel);
+      if (jornada.estado || jornada.pontas || jornada.gancho || jornada.painel) almanaque.jornada = jornada;
     }
   }
   return almanaque;
+}
+// Painel da última jornada: o fim do capítulo em peças (momento, lugar, heróis, tarefas, mistérios e prazos), cada uma
+// com a explicação inteira para quando o jogador passa o mouse.
+const pecaDoMundo = x => ({titulo:doMundo(x.titulo) || String(x.titulo ?? ''), texto:doMundo(x.texto),
+  ...(x.missao ? {missao:x.missao} : {}), ...(x.para?.length ? {para:x.para} : {}),
+  ...(Number.isInteger(x.dia) ? {dia:x.dia, mes:x.mes ?? ''} : {})});
+function painelDoMundo(p) {
+  return {momento:doMundo(p.momento) || String(p.momento ?? ''), local:doMundo(p.local) || String(p.local ?? ''),
+    ...(Number.isInteger(p.dia) ? {dia:p.dia, mes:p.mes ?? ''} : {}),
+    herois:(p.herois ?? []).map(h => ({nome:h.nome, estado:doMundo(h.estado) || String(h.estado ?? ''), texto:doMundo(h.texto)})),
+    resolver:(p.resolver ?? []).map(pecaDoMundo), misterios:(p.misterios ?? []).map(pecaDoMundo),
+    prazos:(p.prazos ?? []).filter(x => Number.isInteger(x.dia)).map(pecaDoMundo)};
+}
+// Cada visão recebe só as peças que conhece: as de "para" e, nas ligadas a uma missão, só se a missão está no seu diário.
+function jornadaPara(jornada, nome, registros, cores = {}) {
+  if (!jornada?.painel) return jornada;
+  const missaoDe = x => x.missao ? registros.find(r => r.categoria === 'missao' && norm(r.nome) === norm(x.missao)) : null;
+  const sabe = x => !nome || ((!x.para || x.para.some(n => norm(n) === norm(nome))) && (!x.missao || missaoDe(x)));
+  const peca = x => {
+    const ficha = missaoDe(x);
+    const {missao, para, ...resto} = x;
+    return ficha ? {...resto, ficha:ficha.id} : resto;
+  };
+  const p = jornada.painel;
+  return {...jornada, painel:{...p, herois:p.herois.map(h => ({...h, ...(cores[h.nome] ? {cor:cores[h.nome]} : {})})),
+    resolver:p.resolver.filter(sabe).map(peca), misterios:p.misterios.filter(sabe).map(peca), prazos:p.prazos.filter(sabe).map(peca)}};
 }
 const corrido = texto => String(texto ?? '').replace(/\s+/g, ' ').trim();
 const primeiroNome = nome => String(nome).split(' ')[0];
@@ -560,7 +587,7 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
   // O fim da jornada vai ao mestre e a quem esteve no último capítulo gravado.
   const noUltimo = new Set(noEvento.filter(ev => eventos.some(e => chave(e.historico[0].revelacao) === ev.chave
     && e.historico[0].revelacao.episodio === ateEpisodio)).flatMap(ev => ev.quem));
-  if (almanaque.jornada && !almanaque.particulares.has(ateEpisodio)) personagens.forEach(p => { if (noUltimo.has(p.id)) p.jornada = almanaque.jornada; });
+  if (almanaque.jornada && !almanaque.particulares.has(ateEpisodio)) personagens.forEach(p => { if (noUltimo.has(p.id)) p.jornada = jornadaPara(almanaque.jornada, p.nome, p.registros, rotas.cores); });
   const herois = jogadores.map(p => heroi(p, rotas, eventos, almanaque, mestre, mortes.get(p.id), viveu)).filter(h => h.capitulos.length);
   // Cenas paralelas: o mestre recebe todas; cada personagem, as dos capítulos em que esteve à mesa.
   const cenas = almanaque.cenas.filter(c => c.texto);
@@ -572,7 +599,7 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
     r.rumores?.forEach(x => { if (x.de) x.de = comoConhecido(x.de, cap); });
   }
   return {versao:2, ate_episodio:ateEpisodio, mestre, mapa:mapaMestre, personagens, herois, cenas,
-    ...(almanaque.jornada ? {jornada:almanaque.jornada} : {})};
+    ...(almanaque.jornada ? {jornada:jornadaPara(almanaque.jornada, null, mestre, rotas.cores)} : {})};
 }
 
 

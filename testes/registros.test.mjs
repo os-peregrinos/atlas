@@ -467,3 +467,32 @@ test('quem volta presencia de novo a partir do retorno: sem memorial, e o mapa m
   await writeFile(join(pasta, 'cap02.json'), JSON.stringify({capitulo:2, titulo:'Dois', pistas:[], missoes:[], retornos:[{personagem:'Beto Beta', evento:'Cena da volta'}]}));
   await assert.rejects(projetarRegistros(raiz, {ateEpisodio:2}), /quem não caiu/);
 });
+
+test('o painel da última jornada chega em peças a quem as conhece, com a missão ligada à ficha do diário',async()=>{
+  const raiz = await montar();
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Missões/m1.json'), JSON.stringify(dossie('m1', 'Achar o Pão', [historico(1, 8, 'A busca começa')])));
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Primeiro', pistas:[],
+    missoes:[{ficha:'Achar o Pão', situacao:'Aberta', texto:'Achar o pão sumido.', conhecida_por:['Ana Alfa','Beto Beta']}],
+    jornada:{estado_final:'O grupo acampa.', pontas_soltas:'', gancho:'A estrada segue.'},
+    painel:{momento:'1 de Mês de 1 CV, 20h00m', dia:1, mes:'Mês', local:'Acampamento',
+      herois:[{nome:'Ana Alfa', estado:'Descansada', texto:'Dormiu oito horas.'}],
+      resolver:[{titulo:'O pão sumido', missao:'Achar o Pão', texto:'Alguém leva o pão à noite.'},
+        {titulo:'Segredo de Ana', para:['Ana Alfa'], texto:'Só Ana sabe disto.'}],
+      misterios:[{titulo:'Quem é o rei', texto:'Ninguém sabe quem é o rei.'}],
+      prazos:[{titulo:'Feira', dia:3, mes:'Mês', texto:'A feira abre no dia 3.'}, {titulo:'Sem dia', texto:'Fica de fora.'}]}}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const p = r.jornada.painel;
+  assert.equal(p.local, 'Acampamento');
+  assert.equal(p.resolver.length, 2, 'o mestre vê todas as peças');
+  assert.equal(p.resolver[0].ficha, 'm1');
+  assert.ok(!('missao' in p.resolver[0]) && !('para' in p.resolver[1]));
+  assert.deepEqual(p.prazos.map(x => x.titulo), ['Feira']);
+  const ana = r.personagens.find(x=>x.id==='pj_a');
+  assert.deepEqual(ana.jornada.painel.resolver.map(x => x.titulo), ['O pão sumido', 'Segredo de Ana']);
+  const beto = r.personagens.find(x=>x.id==='pj_b');
+  if (beto.jornada) assert.deepEqual(beto.jornada.painel.resolver.map(x => x.titulo), ['O pão sumido']);
+  const fora = r.personagens.map(x => x.jornada?.painel).filter(Boolean);
+  assert.ok(fora.every(pl => pl.resolver.every(x => !x.missao || x.ficha)));
+});
