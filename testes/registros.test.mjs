@@ -193,6 +193,50 @@ test('o nome conhecido no capítulo substitui o verdadeiro para o jogador e a re
   assert.deepEqual(velha.revelado, {capitulo:2, antes:'Mulher do Mercado'});
 });
 
+test('quem já conhece o nome verdadeiro o vê; os demais seguem com o nome do grupo', async () => {
+  const raiz = await montar();
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[],
+    nomes:{'Velha Vendedora':{nome:'Mulher do Mercado', conhecem:['Beto Beta']}}}));
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Eventos/e1.json'), JSON.stringify(evento('e1', 'Cena um', 8, 'Ana Alfa, Beto Beta, Velha Vendedora.')));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const ana = r.personagens.find(p => p.id === 'pj_a'), beto = r.personagens.find(p => p.id === 'pj_b');
+  assert.ok(ana.registros.some(x => x.nome === 'Mulher do Mercado'));
+  assert.ok(!JSON.stringify(ana).includes('Velha Vendedora'), 'o nome verdadeiro não vaza para quem não o conhece');
+  assert.ok(beto.registros.some(x => x.nome === 'Velha Vendedora' && !x.revelado));
+  assert.equal(r.mestre.find(x => x.nome === 'Velha Vendedora').conhecido_como, 'Mulher do Mercado');
+});
+
+test('o pino de um lugar mostra o nome que o grupo conhece no capítulo', async () => {
+  const raiz = await montar();
+  await writeFile(join(raiz, 'campanha/cronologia/arquivos-json/Locais/v.json'), JSON.stringify(dossie('v', 'Estrada Real', [historico(1, 8, 'A estrada aparece')])));
+  await writeFile(join(raiz, 'campanha/cartografia/rotas/ep01.json'), JSON.stringify({cartografia:{areas:[], arvores:[]},
+    pontos:{via:{nome:'Estrada Real', local_id:'v', ponto:[0,0], qualidade:'citada', base:'b'}},
+    trechos:[{id:'t1', personagens:['pj_a'], de:null, para:'via', inicio:{momento:{dia:1, mes:'Mês', ano:1, hora:'07:00'}}, fim:{momento:{dia:1, mes:'Mês', ano:1, hora:'07:30'}},
+      caminho:[[0,0],[0.001,0]], distancia:{valor:300, unidade:'pes', qualidade:'citada'}, ritmo:'normal', modo:'a_pe', tipo_via:'estrada', terreno:'x', fonte:'x'}]}));
+  await mkdir(join(raiz, 'campanha/cartografia/almanaque'), {recursive:true});
+  await writeFile(join(raiz, 'campanha/cartografia/almanaque/cap01.json'), JSON.stringify({capitulo:1, pistas:[], missoes:[], nomes:{'Estrada Real':'Estrada da Caravana'}}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const ana = r.personagens.find(p => p.id === 'pj_a');
+  for (const visao of [ana, {registros:r.mestre, mapa:r.mapa}]) assert.equal(visao.mapa.pontos.find(p => p.registro_id === 'v')?.nome, 'Estrada da Caravana');
+  assert.ok(!JSON.stringify(ana).includes('Estrada Real'), 'o nome que o grupo ainda não ouviu não chega ao diário');
+});
+
+test('uma cena paralela com destinatários vai só a eles', async () => {
+  const raiz = await montar();
+  const pasta = join(raiz, 'campanha/cartografia/almanaque');
+  await mkdir(pasta, {recursive:true});
+  await writeFile(join(pasta, 'cap01.json'), JSON.stringify({capitulo:1, titulo:'Um', pistas:[], missoes:[],
+    prologo:[{titulo:'Sonho de Beto', quando:'', local:'Quarto', envolvidos:'Beto Beta', texto:'Beto sonha com a mãe.', para:['Beto Beta']}]}));
+  const r = await projetarRegistros(raiz, {ateEpisodio:1});
+  const ana = r.personagens.find(p => p.id === 'pj_a'), beto = r.personagens.find(p => p.id === 'pj_b');
+  assert.deepEqual(r.cenas.map(c => c.titulo), ['Sonho de Beto']);
+  assert.equal(ana.cenas.length, 0, 'o sonho de um não chega ao outro');
+  assert.deepEqual(beto.cenas.map(c => c.titulo), ['Sonho de Beto']);
+  assert.ok(!('para' in beto.cenas[0]));
+});
+
 test('o combate leva quem lutou e o herói soma caminho, capítulos e batalhas', async () => {
   const raiz = await montar();
   const segmento = {episodio:1, titulo:'Briga na feira', situacao:{texto:'Concluído'}, inicio:{texto:'1 de Mês de 1 CV, 08h00m'},
