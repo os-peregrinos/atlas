@@ -2,7 +2,7 @@ import { atualizarFeicoes } from './camadas.js';
 import { pinosDosPersonagens, morreuAte, centroDoGrupo } from './pinos.js';
 import { controleDeTempo, periodoDoDia, escuridao, posicaoNoMostrador } from './tempo.js';
 import { linhaDoTempo } from './linha-do-tempo.js';
-import { marcosDaJornada, cruzados, capituloEm, agruparAvisos, lugaresNoTempo } from './descobertas.js';
+import { marcosDaJornada, cruzados, capituloEm, agruparAvisos, lugaresNoTempo, pinosDosLugares } from './descobertas.js';
 import { montarCodice, normalizar } from './codice.js';
 import { capituloVivido, descobertasAte } from './heroi.js';
 import { romano } from './dom.js';
@@ -11,7 +11,7 @@ import { romano } from './dom.js';
 // esquerda, o acontecimento da hora num estandarte no alto, a barra do tempo presa embaixo com o mostrador do dia, avisos
 // de descoberta e a crônica de cada capítulo. A mesa tem modos (Viagem, Investigação, Leitura e, para o mestre, Mesa),
 // cada um com só o que serve a ele, e três densidades (Imersivo, Normal, Completo) guardadas por usuário.
-import { ate, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
+import { ate, caminhoEntre, posicoesEm, horaTexto, distanciaTexto, revelacoes } from './trajetos.js';
 import { dataNoTempo } from './harptos.js';
 import { feicoesDaCampanha, itensDoMapa } from './arte.js';
 import { simbolos, desenhoDoSimbolo } from './legenda.js';
@@ -310,9 +310,9 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false, retrato
     const chave = [...estado].map(([id, e]) => id + (e.visto ? 1 : 0) + (e.esmaecido ? 1 : 0)).join();
     if (chave === chaveLugares) return;
     chaveLugares = chave;
-    atualizarFeicoes(mapa, 'lugares', colecao(m.pontos.map(p => ({type: 'Feature', geometry: {type: 'Point', coordinates: p.ponto},
+    atualizarFeicoes(mapa, 'lugares', colecao(pinosDosLugares(m.pontos, estado).map(p => ({type: 'Feature', geometry: {type: 'Point', coordinates: p.ponto},
       properties: {local:false, campanha:true, id: p.id, nome: p.nome, registro_id: p.registro_id ?? null, qualidade: p.qualidade, base: p.base ?? '',
-        esmaecido:estado.get(p.id)?.esmaecido ?? false, escondido:!(estado.get(p.id)?.visto ?? true)}}))));
+        esmaecido:p.esmaecido, escondido:p.escondido}}))));
   }
 
   function desenharTempo() {
@@ -394,11 +394,12 @@ export function montarCampanha(raiz, mapa, {raio, aoAbrir, mestre=false, retrato
     const m = visao?.mapa, feicoes = [];
     for (const [id, lista] of trechosDe) {
       if (ocultos.has(id) || morreuAte(m.personagens[id], tempo)) continue;
-      const pontos = Array.from({length:PEDACOS + 1}, (_, k) => posicoesEm(lista, Math.max(m.inicio, tempo - RASTRO + k * RASTRO / PEDACOS), raio).get(id)?.ponto);
+      // Cada pedaço da cauda segue o percurso de verdade, com as esquinas, e esmaece do mais antigo ao mais novo.
+      const minuto = k => Math.max(m.inicio, tempo - RASTRO + k * RASTRO / PEDACOS);
       for (let k = 0; k < PEDACOS; k++) {
-        const [a, b] = [pontos[k], pontos[k + 1]];
-        if (a && b && (a[0] !== b[0] || a[1] !== b[1]))
-          feicoes.push({type:'Feature', geometry:{type:'LineString', coordinates:[a, b]}, properties:{id, classe:'rastro' + k, cor:m.personagens[id].cor, alfa:(k + 1) / PEDACOS * .75}});
+        const caminho = caminhoEntre(lista, minuto(k), minuto(k + 1), raio);
+        if (caminho.length > 1)
+          feicoes.push({type:'Feature', geometry:{type:'LineString', coordinates:caminho}, properties:{id, classe:'rastro' + k, cor:m.personagens[id].cor, alfa:(k + 1) / PEDACOS * .75}});
       }
     }
     atualizarFeicoes(mapa, 'rastro', colecao(feicoes));

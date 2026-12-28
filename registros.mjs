@@ -115,7 +115,7 @@ function montarMapa(rotas, jogadores, ids = null, nomeJogador = null, mortes = n
           ...(morte && viuMorrer(p.id, morte) ? {morte:{capitulo:morte.capitulo, minuto:minutos(morte.momento), quando:morte.quando, local:morte.local,
             ...(morte.retorno ? {volta:minutos(morte.retorno.momento)} : {})}} : {})}];
       })),
-    pontos:pontos.map(({id, nome, local_id, ponto, qualidade, capitulo}) => ({id, nome, registro_id:local_id, ponto, qualidade, capitulo})),
+    pontos:pontos.map(({id, nome, local_id, ponto, qualidade, capitulo, passagem}) => ({id, nome, registro_id:local_id, ponto, qualidade, capitulo, ...(passagem ? {passagem} : {})})),
     visao_pes:rotas.visao_pes,
     areas:areas.map(({id, nome, tipo, silhueta, local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade, capitulo}) => ({id, nome, tipo, silhueta, registro_id:local_id, poligono, relevo, cobertura, parede, pintura_parede, pintura_telhado, cenario, visao_pes, qualidade, capitulo})),
     linhas:linhas.map(({id, nome, tipo, local_id, caminho, largura_pes, cenario, visao_pes, qualidade, capitulo}) => ({id, nome, tipo, registro_id:local_id, caminho, largura_pes, cenario, visao_pes, qualidade, capitulo})),

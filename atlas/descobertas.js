@@ -51,3 +51,22 @@ export function lugaresNoTempo(mapa, minuto, {semNevoa = false, capitulo = null}
     return [p.id, {visto, ouvido:!primeira.has(p.id), esmaecido:Boolean(capitulo && ultimo && ultimo < capitulo)}];
   }));
 }
+
+// Um lugar visitado em vários capítulos tem um ponto por capítulo; no mapa ele vira um pino só. Pontos do mesmo registro a
+// até PERTO graus um do outro se juntam: o pino fica onde o lugar apareceu primeiro, leva o nome mais recente já visto, só
+// some se todos estiverem escondidos e só esmaece se todos os visíveis tiverem ficado para trás. Ponto de passagem (num
+// trecho de estrada ou trilha) marca onde um trajeto começa ou termina e nunca vira pino.
+const PERTO = .0003;
+export function pinosDosLugares(pontos, estado) {
+  const grupos = [];
+  for (const p of [...(pontos ?? [])].filter(p => !p.passagem).sort((a, b) => (a.capitulo ?? 0) - (b.capitulo ?? 0))) {
+    const g = p.registro_id && grupos.find(g => g[0].registro_id === p.registro_id &&
+      Math.hypot(g[0].ponto[0] - p.ponto[0], g[0].ponto[1] - p.ponto[1]) <= PERTO);
+    if (g) g.push(p); else grupos.push([p]);
+  }
+  return grupos.map(g => {
+    const e = p => estado?.get(p.id) ?? {visto:true, esmaecido:false};
+    const vistos = g.filter(p => e(p).visto), nome = (vistos.at(-1) ?? g.at(-1)).nome;
+    return {...g[0], nome, ids:g.map(p => p.id), escondido:!vistos.length, esmaecido:vistos.length > 0 && vistos.every(p => e(p).esmaecido)};
+  });
+}

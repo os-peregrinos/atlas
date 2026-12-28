@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ate, posicoesEm, comprimento, distanciaTexto, horaTexto} from '../atlas/trajetos.js';
+import {ate, caminhoEntre, posicoesEm, comprimento, distanciaTexto, horaTexto} from '../atlas/trajetos.js';
 
 const raio = 6371000;
 const reta = [[0,0],[0.001,0],[0.002,0]];
@@ -26,6 +26,17 @@ test('entre trechos o personagem fica onde parou e nunca desaparece',()=>{
   assert.equal(em(180).get('a').andando, false);
   assert.deepEqual(em(180).get('b').ponto, [0.002,0]);
   assert.deepEqual(em(500).get('b').ponto, [0.003,0]);
+});
+
+test('o rastro entre dois minutos dobra as esquinas do percurso, sem cortar caminho em reta',()=>{
+  const esquina = [[0,0],[0.002,0],[0.002,0.002]];
+  const trechos = [{personagens:['a'], inicio:0, fim:40, caminho:esquina}, {personagens:['a'], inicio:60, fim:80, caminho:[[0.002,0.002],[0.003,0.002]]}];
+  const feito = caminhoEntre(trechos, 10, 30, raio);
+  assert.ok(feito.some(p => p[0] === 0.002 && p[1] === 0), 'passa pela esquina');
+  assert.ok(Math.abs(comprimento(feito, raio) - comprimento(esquina, raio) / 2) < 1);
+  assert.deepEqual(caminhoEntre(trechos, 45, 55, raio), [], 'parado entre trechos, nada a desenhar');
+  const atravessa = caminhoEntre(trechos, 35, 70, raio);
+  assert.deepEqual(atravessa.at(-1).map(v => +v.toFixed(6)), [0.0025, 0.002]);
 });
 
 test('distâncias aparecem em pés ou milhas, nunca em metros',()=>{

@@ -46,6 +46,21 @@ export function posicoesEm(trechos, t, raio) {
   return posicoes;
 }
 
+// O caminho que um personagem fez entre os minutos t0 e t1, pelos trechos de fato andados: dobra as mesmas
+// esquinas do percurso, em vez de ligar as duas posições por uma reta. Parado, devolve um ponto só.
+export function caminhoEntre(trechos, t0, t1, raio) {
+  const pontos = [];
+  const juntar = p => { const u = pontos.at(-1); if (!u || u[0] !== p[0] || u[1] !== p[1]) pontos.push(p); };
+  for (const t of [...trechos].sort((a, b) => a.inicio - b.inicio)) {
+    if (t.fim <= t0 || t.inicio >= t1) continue;
+    const duracao = Math.max(1, t.fim - t.inicio);
+    const a = Math.max(0, (t0 - t.inicio) / duracao), b = Math.min(1, (t1 - t.inicio) / duracao);
+    const parte = ate(t.caminho, a, raio).restante;
+    ate(parte, a < 1 ? (b - a) / (1 - a) : 0, raio).andado.forEach(juntar);
+  }
+  return pontos;
+}
+
 export function horaTexto(minutos) {
   // Arredonda antes de separar horas e minutos: 3h59,6 vira 04:00, nunca 03:60.
   const m = Math.round(minutos);

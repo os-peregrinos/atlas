@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { montarCodice } from '../atlas/codice.js';
 import { fiosEmAberto, quemSabe, holofote, montarAlbum, ultimaVez } from '../atlas/mesa.js';
-import { agruparAvisos, lugaresNoTempo } from '../atlas/descobertas.js';
+import { agruparAvisos, lugaresNoTempo, pinosDosLugares } from '../atlas/descobertas.js';
 import { feitos } from '../atlas/jogo.js';
 
 // Dados fictícios: nenhuma linha da campanha.
@@ -79,4 +79,18 @@ test('os pinos de lugar aparecem na primeira cena e esmaecem quando ficam para t
   const depois = lugaresNoTempo(mapa, 60, {capitulo:2});
   assert.deepEqual([depois.get('p1').esmaecido, depois.get('p2').visto], [true, true]);
   assert.equal(lugaresNoTempo(mapa, 0, {semNevoa:true}).get('p2').visto, true, 'sem névoa o mestre vê todos');
+});
+
+test('um lugar de vários capítulos vira um pino só, e ponto de passagem não vira pino', () => {
+  const pontos = [{id:'1:feira', registro_id:'loc_feira', nome:'Praça', ponto:[10, 20], capitulo:1},
+    {id:'2:feira', registro_id:'loc_feira', nome:'Feira da Vila', ponto:[10.0001, 20], capitulo:2},
+    {id:'2:ponte', registro_id:'loc_vila', nome:'Vila', ponto:[11, 20], capitulo:2},
+    {id:'3:ponte', registro_id:'loc_vila', nome:'Vila', ponto:[12, 20], capitulo:3},
+    {id:'2:estrada', registro_id:'loc_estrada', nome:'Estrada Velha', ponto:[13, 20], capitulo:2, passagem:true}];
+  const estado = new Map([['1:feira', {visto:true, esmaecido:true}], ['2:feira', {visto:true, esmaecido:false}],
+    ['2:ponte', {visto:false, esmaecido:false}], ['3:ponte', {visto:true, esmaecido:true}]]);
+  const pinos = pinosDosLugares(pontos, estado);
+  assert.deepEqual(pinos.map(p => [p.id, p.nome, p.ids.length, p.escondido, p.esmaecido]),
+    [['1:feira', 'Feira da Vila', 2, false, false], ['2:ponte', 'Vila', 1, true, false], ['3:ponte', 'Vila', 1, false, true]]);
+  assert.deepEqual(pinos[0].ponto, [10, 20], 'o pino fica onde o lugar apareceu primeiro');
 });
