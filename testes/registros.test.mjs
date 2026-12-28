@@ -309,6 +309,33 @@ test('duas cenas na mesma hora não compartilham fichas nem relatos reservados',
   assert.equal(dados.mapa.eventos[0].resumo,'r');
 });
 
+test('uma linha que resume várias cenas vai a quem esteve em todas, e a parte reservada segue a cena da fonte', async () => {
+  const raiz = await montar();
+  const pasta = join(raiz,'campanha/cronologia/arquivos-json');
+  const cena = (id, titulo, hora, envolvidos, extra = {}) => {
+    const e = evento(id, titulo, 0, envolvidos);
+    Object.assign(e.historico[0].revelacao, {horario:{texto:hora, hora:Number(hora.slice(0,2)), minuto:Number(hora.slice(3,5))}}, extra);
+    return e;
+  };
+  const linha = (hora, descricao, extra = {}) => ({...historico(1, 0, descricao), ...extra,
+    revelacao:{...revelacao(1, 0), horario:{texto:hora, hora:Number(hora.slice(0,2))}}});
+  for (const e of [cena('e1','Golpe na ponte','21h28m','Ana Alfa, Beto Beta, Rei Secreto.'),
+    cena('e2','Rei cai','21h29m','Ana Alfa, Rei Secreto.'), cena('e3','Ana cura Beto','21h29m','Ana Alfa, Beto Beta.')])
+    await writeFile(join(pasta,'Eventos',e.id+'.json'),JSON.stringify(e));
+  await writeFile(join(pasta,'NPCs/n2.json'),JSON.stringify(dossie('n2','Rei Secreto',[
+    linha('21h28m–21h29m','Luta e cai'), linha('21h29m','O rei sussurra',{fonte:'Cronologia, Episódio 1, evento “Rei cai”'})])));
+  const almanaque = join(raiz,'campanha/cartografia/almanaque');
+  await mkdir(almanaque,{recursive:true});
+  await writeFile(join(almanaque,'cap01.json'),JSON.stringify({perspectivas:{
+    'Rei cai':{testemunhas:['Ana Alfa'],reservado_a:['Ana Alfa'],resumo_comum:'O rei cai',fichas_reservadas:['Rei Secreto']},
+    'Ana cura Beto':{testemunhas:['Ana Alfa','Beto Beta']}}}));
+  const dados = await projetarRegistros(raiz);
+  const ver = (id, ficha) => dados.personagens.find(p => p.id === id)?.registros.find(r => r.nome === ficha)?.historico.map(h => h.descricao) ?? [];
+  assert.deepEqual(ver('pj_a','Rei Secreto'), ['Luta e cai','O rei sussurra']);
+  assert.deepEqual(ver('pj_b','Rei Secreto'), [], 'Beto não viu o rei cair');
+  assert.ok(!JSON.stringify(dados.personagens.filter(p => p.id !== 'pj_a')).includes('sussurra'), 'o sussurro fica com quem a cena reserva');
+});
+
 test('todo pino abre um lugar para quem passou por ele, só com o que a pessoa viveu ali', async () => {
   const raiz = await montar();
   const emIntervalo = historico(1, 8, 'Segredo do vale');

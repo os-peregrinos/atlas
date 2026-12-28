@@ -13,6 +13,16 @@ const categorias = {
 const norm = texto => String(texto ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const chave = r => [r.episodio, r.data?.texto ?? '', r.horario?.texto ?? ''].join('|');
 const horaDesconhecida = r => !r.horario?.hora && r.horario?.hora !== 0;
+// Faixa de minutos de um horário: "21h28m" é um minuto; "21h28m–21h29m", "00h38m a 01h07m" e "21h27m em diante" são
+// faixas. Devolve null quando não há hora.
+const faixa = texto => {
+  const horas = [...String(texto ?? '').matchAll(/(\d{1,2})h(\d{2})m/g)].map(m => Number(m[1]) * 60 + Number(m[2]));
+  if (!horas.length) return null;
+  return [horas[0], /em diante/i.test(texto) ? 24 * 60 : horas.at(-1)];
+};
+// Cena nomeada na fonte de uma linha de ficha: "evento “Título”".
+const cenaDaFonte = fonte => /evento [“"](.+?)[”"]/.exec(String(fonte ?? ''))?.[1] ?? null;
+const dia = r => [r.episodio, r.data?.texto ?? ''].join('|');
 
 async function lerPasta(raiz, pasta) {
   const caminho = join(raiz, base, pasta);
@@ -380,7 +390,8 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
     const quem = jogadores.filter(p => regra?.testemunhas ? regra.testemunhas.includes(p.titulo) : texto.includes(norm(p.titulo)) || texto.includes(norm(p.titulo.split(' ')[0]) + ',') ).filter(p => viveu(p.id, e)).map(p => p.id);
     if (!quem.length) continue;
     const r = e.historico[0].revelacao;
-    noEvento.push({texto, quem, regra, episodio:r.episodio, local:lugar(r.local), chave:chave(r), conhecido:!horaDesconhecida(r)});
+    noEvento.push({texto, quem, regra, titulo:norm(e.titulo), episodio:r.episodio,
+      local:lugar(r.local), chave:chave(r), dia:dia(r), minuto:faixa(r.horario?.texto)?.[0] ?? null, conhecido:!horaDesconhecida(r)});
     if (!horaDesconhecida(r)) {
       const atual = presentes.get(chave(r)) ?? new Set();
       quem.forEach(id => atual.add(id));
@@ -420,18 +431,33 @@ export async function projetarRegistros(raiz, {ateEpisodio = 1} = {}) {
         historico:entradas.map(resumo)
       });
       for (const [id, destino] of porPersonagem) {
+        const afastado = ev => ev.regra?.fichas_reservadas?.includes(d.titulo) && !ev.regra.reservado_a.includes(destino.nome);
+        const viu = ev => !afastado(ev) && ev.quem.includes(id) && (ev.conhecido || ev.texto.includes(nome));
         const visiveis = entradas.filter(h => {
-          const k = chave(h.revelacao);
-          const cenas = noEvento.filter(ev => ev.chave === k);
-          const onde = lugar(h.revelacao.local);
+          const r = h.revelacao, nomeada = cenaDaFonte(h.fonte);
+          // A fonte que nomeia a cena liga a linha direto a ela.
+          if (nomeada) {
+            const cena = noEvento.find(ev => ev.episodio === r.episodio && ev.titulo === norm(nomeada));
+            if (cena) return viu(cena);
+          }
+          // Lugares recebem as cenas vividas pelos pinos do mapa, e missões chegam pelo almanaque a quem as conhece:
+          // para eles a faixa não se aplica.
+          const f = faixa(r.horario?.texto), intervalo = !['local', 'missao'].includes(categoria) && f && f[1] > f[0];
+          const cenas = noEvento.filter(ev => intervalo
+            ? ev.dia === dia(r) && ev.minuto !== null && ev.minuto >= f[0] && ev.minuto <= f[1]
+            : ev.chave === chave(r));
+          const onde = lugar(r.local);
           const compativeis = cenas.filter(ev => ev.local && onde && (ev.local === onde
             || ev.local.endsWith(' '+onde) || onde.endsWith(' '+ev.local)));
           const possiveis = cenas.length === 1 ? cenas : compativeis;
-          const cena = possiveis.length === 1 ? possiveis[0] : null;
-          if (!cena) return false;
-          if (cena.regra?.fichas_reservadas?.includes(d.titulo)
-            && !cena.regra.reservado_a.includes(destino.nome)) return false;
-          return cena.quem.includes(id) && (cena.conhecido || cena.texto.includes(nome));
+          if (!intervalo && possiveis.length === 1) return viu(possiveis[0]);
+          // Várias cenas no mesmo horário e lugar, como os turnos de um combate: valem as que citam a ficha (numa
+          // faixa, todas, se nenhuma a cita). É preciso ter estado em todas, e ao menos uma não pode ser reservada a
+          // outro: uma cena reservada só conta como prova para quem ela reserva.
+          const citam = possiveis.filter(ev => ev.texto.includes(nome));
+          const alvo = citam.length || !intervalo ? citam : possiveis;
+          const provas = alvo.filter(ev => !ev.regra?.reservado_a || ev.regra.reservado_a.includes(destino.nome));
+          return provas.length > 0 && alvo.every(ev => ev.quem.includes(id)) && provas.every(viu);
         });
         if (!visiveis.length) continue;
         const pj = jogadores.find(p => p.id === id);
